@@ -100,6 +100,13 @@ if (current_user_can('administrator')) {
                         <?php endif; ?>
                     </div>
 
+                    <!-- アイキャッチ画像 -->
+                    <?php if (has_post_thumbnail()) : ?>
+                        <div class="page-thumbnail">
+                            <?php the_post_thumbnail('large', array('class' => 'page-thumbnail-image')); ?>
+                        </div>
+                    <?php endif; ?>
+
                     <!-- ページコンテンツ -->
                     <div class="page-body">
                         <?php the_content(); ?>

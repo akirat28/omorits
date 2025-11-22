@@ -1948,6 +1948,25 @@ body {
   line-height: 1.6;
 }
 
+/* ページアイキャッチ画像 */
+.page-thumbnail {
+  margin-bottom: 2rem;
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+}
+
+.page-thumbnail-image {
+  width: 100%;
+  height: auto;
+  display: block;
+  transition: transform 0.3s ease;
+}
+
+.page-thumbnail-image:hover {
+  transform: scale(1.02);
+}
+
 .page-body {
   color: #4a5568;
   line-height: 1.8;
