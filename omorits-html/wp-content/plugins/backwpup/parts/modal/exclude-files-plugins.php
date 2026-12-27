@@ -1,5 +1,10 @@
 <?php
 use BackWPup\Utils\BackWPupHelpers;
+
+if ( ! defined( 'ABSPATH' ) ) {
+    exit;
+}
+
 /**
  * @var string $job_id Optional. The main plugin file. Default: null.
  *
@@ -8,7 +13,7 @@ use BackWPup\Utils\BackWPupHelpers;
 if ( ! isset($job_id) ) {
 	return;
 }
-$excludedFiles = BackWPup_Directory::get_folder_list_to_exclude('plugins',WP_PLUGIN_DIR, $job_id);
+$excludedFiles = BackWPup_Directory::get_folder_list_to_exclude('plugins',WP_PLUGIN_DIR, $job_id, false);
 
 
 BackWPupHelpers::component("closable-heading", [

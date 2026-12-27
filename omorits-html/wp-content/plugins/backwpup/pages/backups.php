@@ -1,6 +1,12 @@
 <?php
   use BackWPup\Utils\BackWPupHelpers;
   use Inpsyde\Restore\ViewLoader;
+
+if ( ! defined( 'ABSPATH' ) ) {
+    exit;
+}
+
+do_action( 'backwpup_track_dashboard_viewed' );
 ?>
   <div class="max-w-screen-xl flex flex-col gap-4 backwpup-typography">
     <div id="tb_download_file" style="display: none;">
@@ -17,6 +23,7 @@
         <div class="progressbar" style="display: none;">
           <div id="progresssteps" class="bwpu-progress" style="width:0%;">0%</div>
         </div>
+        <div id="error-ui" style="display: none;" role="alert" aria-live="polite"></div>
       <?php
       if ( \BackWPup::is_pro() ) {
         $view = new ViewLoader();
@@ -30,6 +37,10 @@
     "children" => "backups/top-menu",
   ]);
   ?>
+    <?php
+        // Render banners on the backwpup_banners hook.
+        do_action('backwpup_banners');
+    ?>
 
   <?php
   BackWPupHelpers::component("containers/grey-box", [
@@ -59,13 +70,6 @@
         ?>
       </div>
       <div id="backwpup-pagination">
-	      <?php
-	      BackWPupHelpers::component("navigation/pagination", [
-		      "max_pages" => 10,
-		      "trigger" => "table-pagination",
-		      "class" => "max-md:hidden",
-	      ]);
-	      ?>
       </div>
 
     </div>

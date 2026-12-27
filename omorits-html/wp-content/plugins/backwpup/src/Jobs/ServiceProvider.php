@@ -5,12 +5,6 @@ declare(strict_types=1);
 namespace WPMedia\BackWPup\Jobs;
 
 use WPMedia\BackWPup\Dependencies\League\Container\ServiceProvider\AbstractServiceProvider;
-use WPMedia\BackWPup\Adapters\JobAdapter;
-use WPMedia\BackWPup\Adapters\OptionAdapter;
-use WPMedia\BackWPup\Adapters\CronAdapter;
-use WPMedia\BackWPup\Adapters\JobTypesAdapter;
-use WPMedia\BackWPup\Adapters\BackWPupHelpersAdapter;
-use WPMedia\BackWPup\Adapters\BackWPupAdapter;
 use WPMedia\BackWPup\Jobs\API\Subscriber as JobApiSubscriber;
 use WPMedia\BackWPup\Jobs\API\Rest as JobApiRest;
 use WPMedia\BackWPup\Jobs\Frontend\API\Subscriber as JobApiFrontendSubscriber;
@@ -72,14 +66,14 @@ class ServiceProvider extends AbstractServiceProvider {
 					'backwpup_adapter',
 					'encryption_adapter',
 				]
-				);
+			);
 
 		$this->getContainer()->addShared( 'job_api_subscriber', JobApiSubscriber::class )
 			->addArguments(
 				[
 					'job_api_rest',
 				]
-				);
+			);
 
 		$this->getContainer()->addShared( 'job_api_frontend_rest', JobApiFrontendRest::class )
 			->addArguments(
@@ -87,13 +81,14 @@ class ServiceProvider extends AbstractServiceProvider {
 					'backwpup_helpers_adapter',
 					'job_adapter',
 				]
-				);
+			);
+
 		$this->getContainer()->addShared( 'job_api_frontend_subscriber', JobApiFrontendSubscriber::class )
 			->addArguments(
 				[
 					'job_api_frontend_rest',
 				]
-				);
+			);
 	}
 
 	/**

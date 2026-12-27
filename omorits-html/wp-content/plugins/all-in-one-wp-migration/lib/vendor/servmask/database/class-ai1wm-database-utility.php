@@ -33,30 +33,55 @@ class Ai1wm_Database_Utility {
 
 	protected static $db_client = null;
 
+	/**
+	 * Set the database client instance for injection
+	 *
+	 * @param  Ai1wm_Database $db_client Database client instance.
+	 * @return void
+	 */
 	public static function set_client( $db_client ) {
 		self::$db_client = $db_client;
 	}
 
 	/**
-	 * Get MySQLClient to be used for DB manipulation
+	 * Get the database client, returns a new instance on every call if the client is not set
 	 *
 	 * @return Ai1wm_Database
 	 */
-	public static function create_client() {
-		global $wpdb;
-
-		if ( self::$db_client ) {
-			return self::$db_client;
+	public static function get_client() {
+		if ( self::$db_client === null ) {
+			return self::create_client();
 		}
 
+		return self::$db_client;
+	}
+
+	/**
+	 * Create DB client to be used for DB manipulation
+	 *
+	 * @return Ai1wm_Database
+	 */
+	private static function create_client() {
+		global $wpdb;
+
+		// SQLite
 		if ( $wpdb instanceof WP_SQLite_DB || $wpdb instanceof WP_SQLite_DB\wpsqlitedb ) {
 			return new Ai1wm_Database_Sqlite( $wpdb );
 		}
 
+		// MariaDB
+		if ( ( $server_version = $wpdb->get_var( 'SELECT VERSION()' ) ) ) {
+			if ( stripos( $server_version, 'MariaDB' ) !== false ) {
+				return new Ai1wm_Database_Mariadb( $wpdb );
+			}
+		}
+
+		// MySQLi
 		if ( PHP_MAJOR_VERSION >= 7 ) {
 			return new Ai1wm_Database_Mysqli( $wpdb );
 		}
 
+		// MySQL
 		if ( empty( $wpdb->use_mysqli ) ) {
 			return new Ai1wm_Database_Mysql( $wpdb );
 		}
@@ -90,9 +115,29 @@ class Ai1wm_Database_Utility {
 		$pos = 0;
 
 		$result = self::parse_serialized_values( $data, $pos, $search, $replace );
-		if ( $pos !== strlen( $data ) ) {
+		if ( $pos !== strlen( $data ) || $result === '' ) {
 			// Failed to parse entire data
-			return strtr( $data, array_combine( $search, $replace ) );
+			return self::replace_non_serialized_values( $data, $search, $replace );
+		}
+
+		return $result;
+	}
+
+	/**
+	 * Replace all occurrences of the search string in data that is not serialized.
+	 * The data is returned unchanged if the replacement would turn it into serialized data,
+	 * because WordPress would then unserialize a value that was stored as plain text (PHP object injection).
+	 * This function is case-sensitive.
+	 *
+	 * @param  string             $data    Data to replace
+	 * @param  array<int, string> $search  List of string we're looking to replace
+	 * @param  array<int, string> $replace What we want it to be replaced with
+	 * @return string                      The original string with all elements replaced as needed
+	 */
+	protected static function replace_non_serialized_values( $data, $search = array(), $replace = array() ) {
+		$result = strtr( $data, array_combine( $search, $replace ) );
+		if ( is_serialized( $result ) && ! is_serialized( $data ) ) {
+			return $data;
 		}
 
 		return $result;
@@ -131,7 +176,13 @@ class Ai1wm_Database_Utility {
 					return '';
 				}
 
-				$str_length = (int) substr( $data, $pos, $len_end - $pos );
+				$str_length = substr( $data, $pos, $len_end - $pos );
+				if ( ! ctype_digit( $str_length ) ) {
+					$pos--;
+					return '';
+				}
+
+				$str_length = (int) $str_length;
 
 				$pos = $len_end + 1;
 				if ( ! isset( $data[ $pos ] ) || $data[ $pos ] !== '"' ) {
@@ -164,12 +215,12 @@ class Ai1wm_Database_Utility {
 				// Attempt to parse the string as serialized data
 				$pos_inner  = 0;
 				$parsed_str = self::parse_serialized_values( $str, $pos_inner, $search, $replace );
-				if ( $pos_inner === strlen( $str ) ) {
+				if ( $pos_inner === strlen( $str ) && $parsed_str !== '' ) {
 					// The string is serialized data, use the parsed string
 					$new_str = $parsed_str;
 				} else {
 					// Regular string, perform replacement
-					$new_str = strtr( $str, array_combine( $search, $replace ) );
+					$new_str = self::replace_non_serialized_values( $str, $search, $replace );
 				}
 
 				return 's:' . strlen( $new_str ) . ':"' . $new_str . '";';
@@ -217,7 +268,13 @@ class Ai1wm_Database_Utility {
 					return '';
 				}
 
-				$array_length = (int) substr( $data, $pos, $len_end - $pos );
+				$array_length = substr( $data, $pos, $len_end - $pos );
+				if ( ! ctype_digit( $array_length ) ) {
+					$pos--;
+					return '';
+				}
+
+				$array_length = (int) $array_length;
 
 				$pos = $len_end + 1;
 				if ( ! isset( $data[ $pos ] ) || $data[ $pos ] !== '{' ) {
@@ -260,7 +317,13 @@ class Ai1wm_Database_Utility {
 					return '';
 				}
 
-				$class_length = (int) substr( $data, $pos, $class_len_end - $pos );
+				$class_length = substr( $data, $pos, $class_len_end - $pos );
+				if ( ! ctype_digit( $class_length ) ) {
+					$pos--;
+					return '';
+				}
+
+				$class_length = (int) $class_length;
 
 				$pos = $class_len_end + 1;
 				if ( ! isset( $data[ $pos ] ) || $data[ $pos ] !== '"' ) {
@@ -290,7 +353,13 @@ class Ai1wm_Database_Utility {
 					return '';
 				}
 
-				$prop_count = (int) substr( $data, $pos, $prop_len_end - $pos );
+				$prop_count = substr( $data, $pos, $prop_len_end - $pos );
+				if ( ! ctype_digit( $prop_count ) ) {
+					$pos--;
+					return '';
+				}
+
+				$prop_count = (int) $prop_count;
 
 				$pos = $prop_len_end + 1;
 				if ( ! isset( $data[ $pos ] ) || $data[ $pos ] !== '{' ) {
@@ -346,6 +415,29 @@ class Ai1wm_Database_Utility {
 	}
 
 	/**
+	 * Parse MySQL server version
+	 *
+	 * @param  string $info Server info
+	 * @return string
+	 */
+	public static function parse_server_version( $info ) {
+		$matches = array();
+		if ( preg_match( '/(\d+\.\d+\.\d+)-(\d+\.\d+\.\d+)/i', $info, $matches ) ) {
+			if ( isset( $matches[2] ) ) {
+				return $matches[2];
+			}
+		}
+
+		if ( preg_match( '/(\d+\.\d+\.\d+)/i', $info, $matches ) ) {
+			if ( isset( $matches[1] ) ) {
+				return $matches[1];
+			}
+		}
+
+		return '0.0.0';
+	}
+
+	/**
 	 * Escape MySQL special characters
 	 *
 	 * @param  string $data Data to escape
@@ -375,6 +467,48 @@ class Ai1wm_Database_Utility {
 				array( "\x00", "\n", "\r", '\\', "'", '"', "\x1a" )
 			)
 		);
+	}
+
+	/**
+	 * Escape MySQL special characters in a charset where a trailing byte can be a backslash.
+	 * Whole characters are kept, a lead byte that does not start a character is escaped.
+	 *
+	 * @param  string $data              Data to escape
+	 * @param  string $multibyte_pattern Pattern that matches one multibyte character
+	 * @return string
+	 */
+	public static function escape_mysql_multibyte( $data, $multibyte_pattern ) {
+		return preg_replace_callback( '/' . $multibyte_pattern . '(*SKIP)(*F)|[\x00\n\r\\\\\'"\x1a\x80-\xff]/', 'Ai1wm_Database_Utility::escape_mysql_callback', $data );
+	}
+
+	/**
+	 * Escape a single MySQL special character.
+	 *
+	 * @param  string[] $matches Matches from preg_replace_callback.
+	 * @return string
+	 */
+	public static function escape_mysql_callback( $matches ) {
+		// Lead byte that does not start a character
+		if ( ord( $matches[0] ) >= 0x80 ) {
+			return '\\' . $matches[0];
+		}
+
+		return self::escape_mysql( $matches[0] );
+	}
+
+	/**
+	 * Unescape a single MySQL escape sequence.
+	 *
+	 * @param  string[] $matches Matches from preg_replace_callback.
+	 * @return string
+	 */
+	public static function unescape_mysql_callback( $matches ) {
+		// Escaped lead byte that does not start a character
+		if ( ord( $matches[0][1] ) >= 0x80 ) {
+			return $matches[0][1];
+		}
+
+		return self::unescape_mysql( $matches[0] );
 	}
 
 	/**

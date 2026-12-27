@@ -1,25 +1,30 @@
 <?php
 
+/**
+ * BackWPup job edit page.
+ */
 class BackWPup_Page_Editjob {
 
 	/**
-	 * Load the edit_auth method from the Destination selected
+	 * Load the edit_auth method from the destination selected.
 	 *
 	 * @return void
 	 */
 	public static function auth() {
-		if ( isset( $_GET['_wpnonce'] ) ) {
+		$nonce = filter_input( INPUT_GET, '_wpnonce', FILTER_SANITIZE_FULL_SPECIAL_CHARS );
+		if ( ! empty( $nonce ) ) {
 			check_admin_referer( 'edit-job' );
 		}
 
-		$tab = isset( $_GET['tab'] ) ? sanitize_title_with_dashes( wp_unslash( $_GET['tab'] ) ) : 'job';
-		if ( substr( $tab, 0, 5 ) !== 'dest-' && substr( $tab, 0, 8 ) !== 'jobtype-' && ! in_array( $tab, [ 'job', 'cron' ], true ) ) {
+		$tab = filter_input( INPUT_GET, 'tab', FILTER_SANITIZE_FULL_SPECIAL_CHARS );
+		$tab = $tab ? sanitize_title_with_dashes( $tab ) : 'job';
+		if ( 'dest-' !== substr( $tab, 0, 5 ) && 'jobtype-' !== substr( $tab, 0, 8 ) && ! in_array( $tab, [ 'job', 'cron' ], true ) ) {
 			$tab = 'job';
 		}
 
 		$_GET['tab'] = $tab;
-		if ( substr( $tab, 0, 5 ) === 'dest-' ) {
-			$jobid      = isset( $_GET['jobid'] ) ? (int) $_GET['jobid'] : 0;
+		if ( 'dest-' === substr( $tab, 0, 5 ) ) {
+			$jobid      = absint( filter_input( INPUT_GET, 'jobid', FILTER_SANITIZE_NUMBER_INT ) );
 			$id         = strtoupper( str_replace( 'dest-', '', $tab ) );
 			$dest_class = BackWPup::get_destination( $id );
 			if ( $dest_class && method_exists( $dest_class, 'edit_auth' ) ) {
@@ -29,213 +34,250 @@ class BackWPup_Page_Editjob {
 	}
 
 	/**
-	 * Save Form data.
+	 * Save form data.
+	 *
+	 * @param string $tab   Active tab slug.
+	 * @param int    $jobid Job ID.
+	 *
+	 * @return string|void
 	 */
-	public static function save_post_form($tab, $jobid)
-	{
-		if (!current_user_can('backwpup_jobs_edit')) {
-			return __('Sorry, you don\'t have permissions to do that.', 'backwpup');
+	public static function save_post_form( $tab, int $jobid ) {
+		if ( ! current_user_can( 'backwpup_jobs_edit' ) ) {
+			return __( 'Sorry, you don\'t have permissions to do that.', 'backwpup' );
 		}
 
+		check_admin_referer( 'backwpupeditjob_page' );
+
+		$post_data = wp_unslash( $_POST );
 		$job_types = BackWPup::get_job_types();
 
-		switch ($tab) {
+		switch ( $tab ) {
 			case 'job':
-				BackWPup_Option::update($jobid, 'jobid', $jobid);
+				BackWPup_Option::update( $jobid, 'jobid', $jobid );
 
-				//set type of backup
-				$backuptype = 'archive';
-				if (class_exists(\BackWPup_Pro::class, false) && $_POST['backuptype'] === 'sync') {
-					$backuptype = 'sync';
-				}
-				BackWPup_Option::update($jobid, 'backuptype', $backuptype);
+				// Set type of backup.
+				$backuptype_input = isset( $post_data['backuptype'] ) ? sanitize_text_field( $post_data['backuptype'] ) : '';
+				$backuptype       = ( class_exists( \BackWPup_Pro::class, false ) && 'sync' === $backuptype_input ) ? 'sync' : 'archive';
+				BackWPup_Option::update( $jobid, 'backuptype', $backuptype );
 
-				$type_post = isset($_POST['type']) ? (array) $_POST['type'] : [];
-				//check existing type
-				foreach ($type_post as $key => $value) {
-					if (!isset($job_types[$value])) {
-						unset($type_post[$key]);
+				$type_post = isset( $post_data['type'] ) ? (array) $post_data['type'] : [];
+				$type_post = array_map( 'sanitize_text_field', $type_post );
+				// Check existing type.
+				foreach ( $type_post as $key => $value ) {
+					if ( ! isset( $job_types[ $value ] ) ) {
+						unset( $type_post[ $key ] );
 					}
 				}
-				sort($type_post);
-				BackWPup_Option::update($jobid, 'type', $type_post);
+				sort( $type_post );
+				BackWPup_Option::update( $jobid, 'type', $type_post );
 
-				//test if job type makes backup
+				// Test if job type makes backup.
 				$makes_file = false;
 
-				/** @var BackWPup_JobTypes $job_type */
-				foreach ($job_types as $type_id => $job_type) {
-					if (in_array($type_id, $type_post, true)) {
-						if ($job_type->creates_file()) {
+					/**
+					 * Job type instance.
+					 *
+					 * @var BackWPup_JobTypes $job_type
+					 */
+				foreach ( $job_types as $type_id => $job_type ) {
+					if ( in_array( $type_id, $type_post, true ) ) {
+						if ( $job_type->creates_file() ) {
 							$makes_file = true;
 							break;
 						}
 					}
 				}
 
-				if ($makes_file) {
-					$destinations_post = isset($_POST['destinations']) ? (array) $_POST['destinations'] : [];
+				if ( $makes_file ) {
+					$destinations_post = isset( $post_data['destinations'] ) ? (array) $post_data['destinations'] : [];
 				} else {
 					$destinations_post = [];
 				}
+				$destinations_post = array_map( 'sanitize_text_field', $destinations_post );
 
 				$destinations = BackWPup::get_registered_destinations();
 
-				foreach ($destinations_post as $key => $dest_id) {
-					//remove all destinations that not exists
-					if (!isset($destinations[$dest_id])) {
-						unset($destinations_post[$key]);
+				foreach ( $destinations_post as $key => $dest_id ) {
+					// Remove all destinations that do not exist.
+					if ( ! isset( $destinations[ $dest_id ] ) ) {
+						unset( $destinations_post[ $key ] );
 
 						continue;
 					}
-					//if sync remove all not sync destinations
-					if ($backuptype === 'sync') {
-						if (!$destinations[$dest_id]['can_sync']) {
-							unset($destinations_post[$key]);
+					// If sync remove all non-sync destinations.
+					if ( 'sync' === $backuptype ) {
+						if ( ! $destinations[ $dest_id ]['can_sync'] ) {
+							unset( $destinations_post[ $key ] );
 						}
 					}
 				}
-				sort($destinations_post);
-				BackWPup_Option::update($jobid, 'destinations', $destinations_post);
+				sort( $destinations_post );
+				BackWPup_Option::update( $jobid, 'destinations', $destinations_post );
 
-				$name = sanitize_text_field(trim((string) $_POST['name']));
-				if (!$name || $name === __('New Job', 'backwpup')) {
-					$name = sprintf(__('Job with ID %d', 'backwpup'), $jobid);
+				$name = isset( $post_data['name'] ) ? sanitize_text_field( $post_data['name'] ) : '';
+				$name = trim( (string) $name );
+				if ( '' === $name || __( 'New Job', 'backwpup' ) === $name ) {
+					$name = sprintf(
+						/* translators: %d: job ID. */
+						__( 'Job with ID %d', 'backwpup' ),
+						$jobid
+					);
 				}
-				BackWPup_Option::update($jobid, 'name', $name);
+				BackWPup_Option::update( $jobid, 'name', $name );
 
-				$emails = explode(',', sanitize_text_field($_POST['mailaddresslog']));
+				$mailaddresslog_input = isset( $post_data['mailaddresslog'] ) ? sanitize_text_field( $post_data['mailaddresslog'] ) : '';
+				$emails               = explode( ',', $mailaddresslog_input );
 
-				foreach ($emails as $key => $email) {
-					$emails[$key] = sanitize_email(trim($email));
-					if (!is_email($emails[$key])) {
-						unset($emails[$key]);
+				foreach ( $emails as $key => $email ) {
+					$emails[ $key ] = sanitize_email( trim( $email ) );
+					if ( ! is_email( $emails[ $key ] ) ) {
+						unset( $emails[ $key ] );
 					}
 				}
-				$mailaddresslog = implode(', ', $emails);
-				BackWPup_Option::update($jobid, 'mailaddresslog', $mailaddresslog);
+				$mailaddresslog = implode( ', ', $emails );
+				BackWPup_Option::update( $jobid, 'mailaddresslog', $mailaddresslog );
 
-				$mailaddresssenderlog = trim((string) $_POST['mailaddresssenderlog']);
-				BackWPup_Option::update($jobid, 'mailaddresssenderlog', $mailaddresssenderlog);
+				$mailaddresssenderlog = isset( $post_data['mailaddresssenderlog'] ) ? sanitize_text_field( $post_data['mailaddresssenderlog'] ) : '';
+				$mailaddresssenderlog = trim( $mailaddresssenderlog );
+				BackWPup_Option::update( $jobid, 'mailaddresssenderlog', $mailaddresssenderlog );
 
-				BackWPup_Option::update($jobid, 'mailerroronly', !empty($_POST['mailerroronly']));
+				BackWPup_Option::update( $jobid, 'mailerroronly', ! empty( $post_data['mailerroronly'] ) );
 
-				$archiveformat = in_array($_POST['archiveformat'], [
-					'.zip',
-					'.tar',
-					'.tar.gz',
-				], true) ? $_POST['archiveformat'] : '.zip';
-				BackWPup_Option::update($jobid, 'archiveformat', $archiveformat);
-				BackWPup_Option::update($jobid, 'archiveencryption', !empty($_POST['archiveencryption']));
+				$archiveformat_input = isset( $post_data['archiveformat'] ) ? sanitize_text_field( $post_data['archiveformat'] ) : '';
+				$archiveformat       = in_array(
+					$archiveformat_input,
+					BackWPup_Option::get_allowed_archive_formats(),
+					true
+				) ? $archiveformat_input : '.tar';
+				BackWPup_Option::update( $jobid, 'archiveformat', $archiveformat );
 
-				BackWPup_Option::update($jobid, 'archivename', BackWPup_Job::sanitize_file_name(BackWPup_Option::normalize_archive_name($_POST['archivename'], $jobid, false)));
+				$archivename_input = isset( $post_data['archivename'] ) ? sanitize_text_field( $post_data['archivename'] ) : '';
+				$archivename       = BackWPup_Job::sanitize_file_name(
+					BackWPup_Option::normalize_archive_name( $archivename_input, $jobid, false )
+				);
+				BackWPup_Option::update( $jobid, 'archivename', $archivename );
 				break;
 
 			case 'cron':
-				$activetype = in_array($_POST['activetype'], [
-					'',
-					'wpcron',
-					'easycron',
-					'link',
-				], true) ? $_POST['activetype'] : '';
-				BackWPup_Option::update($jobid, 'activetype', $activetype);
+				$activetype_input = isset( $post_data['activetype'] ) ? sanitize_text_field( $post_data['activetype'] ) : '';
+				$activetype       = in_array(
+					$activetype_input,
+					[
+						'',
+						'wpcron',
+						'link',
+					],
+					true
+				) ? $activetype_input : '';
+				BackWPup_Option::update( $jobid, 'activetype', $activetype );
 
-				$cronselect = $_POST['cronselect'] === 'advanced' ? 'advanced' : 'basic';
-				BackWPup_Option::update($jobid, 'cronselect', $cronselect);
+				$cronselect_input = isset( $post_data['cronselect'] ) ? sanitize_text_field( $post_data['cronselect'] ) : '';
+				$cronselect       = ( 'advanced' === $cronselect_input ) ? 'advanced' : 'basic';
+				BackWPup_Option::update( $jobid, 'cronselect', $cronselect );
 
-				//save advanced
-				if ($cronselect === 'advanced') {
-					if (empty($_POST['cronminutes']) || $_POST['cronminutes'][0] === '*') {
-						if (!empty($_POST['cronminutes'][1])) {
-							$_POST['cronminutes'] = ['*/' . $_POST['cronminutes'][1]];
-						} else {
-							$_POST['cronminutes'] = ['*'];
-						}
+				$cronminutes = isset( $post_data['cronminutes'] ) ? (array) $post_data['cronminutes'] : [];
+				$cronminutes = array_map( 'sanitize_text_field', $cronminutes );
+				$cronhours   = isset( $post_data['cronhours'] ) ? (array) $post_data['cronhours'] : [];
+				$cronhours   = array_map( 'sanitize_text_field', $cronhours );
+				$cronmday    = isset( $post_data['cronmday'] ) ? (array) $post_data['cronmday'] : [];
+				$cronmday    = array_map( 'sanitize_text_field', $cronmday );
+				$cronmon     = isset( $post_data['cronmon'] ) ? (array) $post_data['cronmon'] : [];
+				$cronmon     = array_map( 'sanitize_text_field', $cronmon );
+				$cronwday    = isset( $post_data['cronwday'] ) ? (array) $post_data['cronwday'] : [];
+				$cronwday    = array_map( 'sanitize_text_field', $cronwday );
+
+				// Save advanced.
+				if ( 'advanced' === $cronselect ) {
+					$cronminutes_first = $cronminutes[0] ?? '';
+					if ( '' === $cronminutes_first || '*' === $cronminutes_first ) {
+						$cronminutes_step = $cronminutes[1] ?? '';
+						$cronminutes      = '' !== $cronminutes_step ? [ '*/' . $cronminutes_step ] : [ '*' ];
 					}
-					if (empty($_POST['cronhours']) || $_POST['cronhours'][0] === '*') {
-						if (!empty($_POST['cronhours'][1])) {
-							$_POST['cronhours'] = ['*/' . $_POST['cronhours'][1]];
-						} else {
-							$_POST['cronhours'] = ['*'];
-						}
+					$cronhours_first = $cronhours[0] ?? '';
+					if ( '' === $cronhours_first || '*' === $cronhours_first ) {
+						$cronhours_step = $cronhours[1] ?? '';
+						$cronhours      = '' !== $cronhours_step ? [ '*/' . $cronhours_step ] : [ '*' ];
 					}
-					if (empty($_POST['cronmday']) || $_POST['cronmday'][0] === '*') {
-						if (!empty($_POST['cronmday'][1])) {
-							$_POST['cronmday'] = ['*/' . $_POST['cronmday'][1]];
-						} else {
-							$_POST['cronmday'] = ['*'];
-						}
+					$cronmday_first = $cronmday[0] ?? '';
+					if ( '' === $cronmday_first || '*' === $cronmday_first ) {
+						$cronmday_step = $cronmday[1] ?? '';
+						$cronmday      = '' !== $cronmday_step ? [ '*/' . $cronmday_step ] : [ '*' ];
 					}
-					if (empty($_POST['cronmon']) || $_POST['cronmon'][0] === '*') {
-						if (!empty($_POST['cronmon'][1])) {
-							$_POST['cronmon'] = ['*/' . $_POST['cronmon'][1]];
-						} else {
-							$_POST['cronmon'] = ['*'];
-						}
+					$cronmon_first = $cronmon[0] ?? '';
+					if ( '' === $cronmon_first || '*' === $cronmon_first ) {
+						$cronmon_step = $cronmon[1] ?? '';
+						$cronmon      = '' !== $cronmon_step ? [ '*/' . $cronmon_step ] : [ '*' ];
 					}
-					if (empty($_POST['cronwday']) || $_POST['cronwday'][0] === '*') {
-						if (!empty($_POST['cronwday'][1])) {
-							$_POST['cronwday'] = ['*/' . $_POST['cronwday'][1]];
-						} else {
-							$_POST['cronwday'] = ['*'];
-						}
+					$cronwday_first = $cronwday[0] ?? '';
+					if ( '' === $cronwday_first || '*' === $cronwday_first ) {
+						$cronwday_step = $cronwday[1] ?? '';
+						$cronwday      = '' !== $cronwday_step ? [ '*/' . $cronwday_step ] : [ '*' ];
 					}
-					$cron = implode(',', $_POST['cronminutes']) . ' ' . implode(',', $_POST['cronhours']) . ' ' . implode(',', $_POST['cronmday']) . ' ' . implode(',', $_POST['cronmon']) . ' ' . implode(',', $_POST['cronwday']);
-					BackWPup_Option::update($jobid, 'cron', $cron);
+					$cron = implode( ',', $cronminutes ) . ' ' . implode( ',', $cronhours ) . ' ' . implode( ',', $cronmday ) . ' ' . implode( ',', $cronmon ) . ' ' . implode( ',', $cronwday );
+					BackWPup_Option::update( $jobid, 'cron', $cron );
 				} else {
-					//Save basic
-					if ($_POST['cronbtype'] === 'mon') {
-						BackWPup_Option::update($jobid, 'cron', absint($_POST['moncronminutes']) . ' ' . absint($_POST['moncronhours']) . ' ' . absint($_POST['moncronmday']) . ' * *');
+					// Save basic.
+					$cronbtype = isset( $post_data['cronbtype'] ) ? sanitize_text_field( $post_data['cronbtype'] ) : '';
+					if ( 'mon' === $cronbtype ) {
+						$mon_minutes = isset( $post_data['moncronminutes'] ) ? absint( $post_data['moncronminutes'] ) : 0;
+						$mon_hours   = isset( $post_data['moncronhours'] ) ? absint( $post_data['moncronhours'] ) : 0;
+						$mon_mday    = isset( $post_data['moncronmday'] ) ? absint( $post_data['moncronmday'] ) : 0;
+						BackWPup_Option::update( $jobid, 'cron', $mon_minutes . ' ' . $mon_hours . ' ' . $mon_mday . ' * *' );
 					}
-					if ($_POST['cronbtype'] === 'week') {
-						BackWPup_Option::update($jobid, 'cron', absint($_POST['weekcronminutes']) . ' ' . absint($_POST['weekcronhours']) . ' * * ' . absint($_POST['weekcronwday']));
+					if ( 'week' === $cronbtype ) {
+						$week_minutes = isset( $post_data['weekcronminutes'] ) ? absint( $post_data['weekcronminutes'] ) : 0;
+						$week_hours   = isset( $post_data['weekcronhours'] ) ? absint( $post_data['weekcronhours'] ) : 0;
+						$week_wday    = isset( $post_data['weekcronwday'] ) ? absint( $post_data['weekcronwday'] ) : 0;
+						BackWPup_Option::update( $jobid, 'cron', $week_minutes . ' ' . $week_hours . ' * * ' . $week_wday );
 					}
-					if ($_POST['cronbtype'] === 'day') {
-						BackWPup_Option::update($jobid, 'cron', absint($_POST['daycronminutes']) . ' ' . absint($_POST['daycronhours']) . ' * * *');
+					if ( 'day' === $cronbtype ) {
+						$day_minutes = isset( $post_data['daycronminutes'] ) ? absint( $post_data['daycronminutes'] ) : 0;
+						$day_hours   = isset( $post_data['daycronhours'] ) ? absint( $post_data['daycronhours'] ) : 0;
+						BackWPup_Option::update( $jobid, 'cron', $day_minutes . ' ' . $day_hours . ' * * *' );
 					}
-					if ($_POST['cronbtype'] === 'hour') {
-						BackWPup_Option::update($jobid, 'cron', absint($_POST['hourcronminutes']) . ' * * * *');
+					if ( 'hour' === $cronbtype ) {
+						$hour_minutes = isset( $post_data['hourcronminutes'] ) ? absint( $post_data['hourcronminutes'] ) : 0;
+						BackWPup_Option::update( $jobid, 'cron', $hour_minutes . ' * * * *' );
 					}
 				}
-				//reschedule
-				$activetype = BackWPup_Option::get($jobid, 'activetype');
-				wp_clear_scheduled_hook('backwpup_cron', ['arg' => $jobid]);
-				if ($activetype === 'wpcron') {
-					$cron_next = BackWPup_Cron::cron_next(BackWPup_Option::get($jobid, 'cron'));
-					wp_schedule_single_event($cron_next, 'backwpup_cron', ['arg' => $jobid]);
-				}
-				$easy_cron_job_id = BackWPup_Option::get($jobid, 'easycronjobid');
-				if ($activetype === 'easycron') {
-					BackWPup_EasyCron::update($jobid);
-				} elseif ($easy_cron_job_id) {
-					BackWPup_EasyCron::delete($jobid);
+				// Reschedule.
+				$activetype = BackWPup_Option::get( $jobid, 'activetype' );
+				wp_clear_scheduled_hook( 'backwpup_cron', [ 'arg' => $jobid ] );
+				if ( 'wpcron' === $activetype ) {
+					$cron_next = BackWPup_Cron::cron_next( BackWPup_Option::get( $jobid, 'cron' ) );
+					wp_schedule_single_event( $cron_next, 'backwpup_cron', [ 'arg' => $jobid ] );
 				}
 				break;
 
 			default:
-				if (strstr((string) $tab, 'dest-')) {
-					$dest_class = BackWPup::get_destination(str_replace('dest-', '', (string) $tab));
-					$dest_class->edit_form_post_save($jobid);
+				if ( strstr( (string) $tab, 'dest-' ) ) {
+					$dest_class = BackWPup::get_destination( str_replace( 'dest-', '', (string) $tab ) );
+					$dest_class->edit_form_post_save( $jobid );
 				}
-				if (strstr((string) $tab, 'jobtype-')) {
-					$id = strtoupper(str_replace('jobtype-', '', (string) $tab));
-					$job_types[$id]->edit_form_post_save($jobid);
+				if ( strstr( (string) $tab, 'jobtype-' ) ) {
+					$id = strtoupper( str_replace( 'jobtype-', '', (string) $tab ) );
+					$job_types[ $id ]->edit_form_post_save( $jobid, $post_data );
 				}
 		}
 
-		//saved message
+		// Saved message.
 		$messages = BackWPup_Admin::get_messages();
-		if (empty($messages['error'])) {
-			$url = BackWPup_Job::get_jobrun_url('runnowlink', $jobid);
-			BackWPup_Admin::message(sprintf(__('Changes for job <i>%s</i> saved.', 'backwpup'), BackWPup_Option::get($jobid, 'name')) . ' <a href="' . network_admin_url('admin.php') . '?page=backwpupjobs">' . __('Jobs overview', 'backwpup') . '</a> | <a href="' . $url['url'] . '">' . __('Run now', 'backwpup') . '</a>');
+		if ( empty( $messages['error'] ) ) {
+			$url = BackWPup_Job::get_jobrun_url( 'runnowlink', $jobid );
+			BackWPup_Admin::message(
+				sprintf(
+				/* translators: %s: job name. */
+				__( 'Changes for job <i>%s</i> saved.', 'backwpup' ),
+				BackWPup_Option::get( $jobid, 'name' )
+			) . ' <a href="' . network_admin_url( 'admin.php' ) . '?page=backwpupjobs">' . __( 'Jobs overview', 'backwpup' ) . '</a> | <a href="' . $url['url'] . '">' . __( 'Run now', 'backwpup' ) . '</a>'
+				);
 		}
 	}
 
 	/**
 	 * Output css.
 	 */
-	public static function admin_print_styles()
-	{
+	public static function admin_print_styles() {
 		?>
 		<style type="text/css" media="screen">
 			#cron-min, #cron-hour, #cron-day, #cron-month, #cron-weekday {
@@ -259,51 +301,50 @@ class BackWPup_Page_Editjob {
 			}
 		</style>
 		<?php
-		//add css for all other tabs
-		if (substr((string) $_GET['tab'], 0, 5) == 'dest-') {
-			$dest_object = BackWPup::get_destination(str_replace('dest-', '', (string) $_GET['tab']));
+		// Add CSS for all other tabs.
+		$tab = filter_input( INPUT_GET, 'tab', FILTER_SANITIZE_FULL_SPECIAL_CHARS );
+		$tab = $tab ? sanitize_text_field( $tab ) : 'job';
+		if ( 'dest-' === substr( $tab, 0, 5 ) ) {
+			$dest_object = BackWPup::get_destination( str_replace( 'dest-', '', $tab ) );
 			$dest_object->admin_print_styles();
-		} elseif (substr((string) $_GET['tab'], 0, 8) == 'jobtype-') {
+		} elseif ( 'jobtype-' === substr( $tab, 0, 8 ) ) {
 			$job_type = BackWPup::get_job_types();
-			$id = strtoupper(str_replace('jobtype-', '', (string) $_GET['tab']));
-			$job_type[$id]->admin_print_styles();
+			$id       = strtoupper( str_replace( 'jobtype-', '', $tab ) );
+			$job_type[ $id ]->admin_print_styles();
 		}
 	}
 
 	/**
 	 * Output js.
 	 */
-	public static function admin_print_scripts()
-	{
-		wp_enqueue_script('backwpupgeneral');
+	public static function admin_print_scripts() {
+		wp_enqueue_script( 'backwpupgeneral' );
 
-		if ( isset( $_GET['_wpnonce'] ) ) {
+		$nonce = filter_input( INPUT_GET, '_wpnonce', FILTER_SANITIZE_FULL_SPECIAL_CHARS );
+		if ( ! empty( $nonce ) ) {
 			check_admin_referer( 'edit-job' );
 		}
 
-		$tab = isset( $_GET['tab'] ) ? sanitize_text_field( wp_unslash( $_GET['tab'] ) ) : 'job';
+		$tab = filter_input( INPUT_GET, 'tab', FILTER_SANITIZE_FULL_SPECIAL_CHARS );
+		$tab = $tab ? sanitize_text_field( $tab ) : 'job';
 
-		// add js for the first tabs.
+		// Add JS for the first tabs.
 		if ( 'job' === $tab ) {
 			if ( defined( 'SCRIPT_DEBUG' ) && SCRIPT_DEBUG ) {
 				wp_enqueue_script( 'backwpuptabjob', BackWPup::get_plugin_data( 'URL' ) . '/assets/js/page_edit_tab_job.js', [ 'jquery' ], time(), true );
 			} else {
-				wp_enqueue_script('backwpuptabjob', BackWPup::get_plugin_data('URL') . '/assets/js/page_edit_tab_job.min.js', ['jquery'], BackWPup::get_plugin_data('Version'), true);
+				wp_enqueue_script( 'backwpuptabjob', BackWPup::get_plugin_data( 'URL' ) . '/assets/js/page_edit_tab_job.min.js', [ 'jquery' ], BackWPup::get_plugin_data( 'Version' ), true );
 			}
 		} elseif ( 'cron' === $tab ) {
 			if ( defined( 'SCRIPT_DEBUG' ) && SCRIPT_DEBUG ) {
 				wp_enqueue_script( 'backwpuptabcron', BackWPup::get_plugin_data( 'URL' ) . '/assets/js/page_edit_tab_cron.js', [ 'jquery' ], time(), true );
 			} else {
-				wp_enqueue_script('backwpuptabcron', BackWPup::get_plugin_data('URL') . '/assets/js/page_edit_tab_cron.min.js', ['jquery'], BackWPup::get_plugin_data('Version'), true);
+				wp_enqueue_script( 'backwpuptabcron', BackWPup::get_plugin_data( 'URL' ) . '/assets/js/page_edit_tab_cron.min.js', [ 'jquery' ], BackWPup::get_plugin_data( 'Version' ), true );
 			}
-		}
-		// add js for all other tabs.
-		elseif ( strstr( (string) $tab, 'dest-' ) ) {
-			$tab         = sanitize_text_field( $tab );
+		} elseif ( false !== strpos( $tab, 'dest-' ) ) {
 			$dest_object = BackWPup::get_destination( str_replace( 'dest-', '', $tab ) );
 			$dest_object->admin_print_scripts();
-		} elseif ( strstr( (string) $tab, 'jobtype-' ) ) {
-			$tab      = sanitize_text_field( $tab );
+		} elseif ( false !== strpos( $tab, 'jobtype-' ) ) {
 			$job_type = BackWPup::get_job_types();
 			$id       = strtoupper( str_replace( 'jobtype-', '', $tab ) );
 			$job_type[ $id ]->admin_print_scripts();
@@ -322,11 +363,11 @@ class BackWPup_Page_Editjob {
 	 * @return void
 	 */
 	public static function page() {
-	  if ( ! empty( $_GET['jobid'] ) ) { //phpcs:ignore
-			$jobid = (int) $_GET['jobid']; //phpcs:ignore
-			$jobid = ! in_array( $jobid, BackWPup_Option::get_job_ids(), true ) ? 0 : $jobid;
+		$jobid_param = absint( filter_input( INPUT_GET, 'jobid', FILTER_SANITIZE_NUMBER_INT ) );
+		if ( $jobid_param > 0 ) {
+			$jobid = in_array( $jobid_param, BackWPup_Option::get_job_ids(), true ) ? $jobid_param : 0;
 		} else {
-			// generate jobid if not exists.
+			// Generate job ID if it does not exist.
 			$jobid = BackWPup_Option::next_job_id();
 		}
 
@@ -334,24 +375,43 @@ class BackWPup_Page_Editjob {
 			return;
 		}
 
+		$tab = filter_input( INPUT_GET, 'tab', FILTER_SANITIZE_FULL_SPECIAL_CHARS );
+		$tab = $tab ? sanitize_title_with_dashes( $tab ) : 'job';
+		if ( 'dest-' !== substr( $tab, 0, 5 ) && 'jobtype-' !== substr( $tab, 0, 8 ) && ! in_array( $tab, [ 'job', 'cron' ], true ) ) {
+			$tab = 'job';
+		}
+		$_GET['tab'] = $tab;
+
 		$destinations = BackWPup::get_registered_destinations();
-		$job_types = BackWPup::get_job_types();
+		$job_types    = BackWPup::get_job_types();
 
 		// Is encryption disabled?
 		$disable_encryption = true;
-		if ( ( get_site_option( 'backwpup_cfg_encryption' ) === 'symmetric' && get_site_option( 'backwpup_cfg_encryptionkey' ) )
-			|| ( get_site_option( 'backwpup_cfg_encryption' ) === 'asymmetric' && get_site_option( 'backwpup_cfg_publickey' ) )
+		if ( ( 'symmetric' === get_site_option( 'backwpup_cfg_encryption' ) && BackWPup::symmetric_encryption_key() )
+			|| ( 'asymmetric' === get_site_option( 'backwpup_cfg_encryption' ) && get_site_option( 'backwpup_cfg_publickey' ) )
 		) {
 			$disable_encryption = false;
 		}
 
-		$archive_format_option = BackWPup_Option::get($jobid, 'archiveformat'); ?>
+		$archive_format_option = BackWPup_Option::get( $jobid, 'archiveformat' );
+		$allowed_formats       = BackWPup_Option::get_allowed_archive_formats();
+		if ( ! in_array( $archive_format_option, $allowed_formats, true ) ) {
+			BackWPup_Admin::message(
+				BackWPup_Admin::unavailable_archive_format_notice(
+					BackWPup_Option::get( $jobid, 'name' ),
+					$archive_format_option
+				),
+				true
+			);
+			$archive_format_option = '.tar';
+		}
+		?>
 	<div class="wrap" id="backwpup-page">
 			<?php
 			// translators: %1$s: BackWPup plugin name, %2$s: Backup job name.
 			echo '<h1>' . sprintf( esc_html__( '%1$s &rsaquo; Job: %2$s', 'backwpup' ), esc_attr( BackWPup::get_plugin_data( 'name' ) ), '<span id="h2jobtitle">' . esc_html( BackWPup_Option::get( $jobid, 'name' ) ) . '</span>' ) . '</h1>';
 
-			// default tabs.
+			// Default tabs.
 			$tabs = [
 				'job'  => [
 					'name'    => esc_html__( 'General', 'backwpup' ),
@@ -362,7 +422,7 @@ class BackWPup_Page_Editjob {
 					'display' => true,
 				],
 			];
-			// add jobtypes to tabs.
+			// Add job types to tabs.
 			$job_job_types = BackWPup_Option::get( $jobid, 'type' );
 
 			foreach ( $job_types as $typeid => $typeclass ) {
@@ -373,36 +433,36 @@ class BackWPup_Page_Editjob {
 					$tabs[ $tabid ]['display'] = false;
 				}
 			}
-			// display tabs.
+			// Display tabs.
 			echo '<h2 class="nav-tab-wrapper">';
 
-			foreach ( $tabs as $id => $tab ) {
+			foreach ( $tabs as $id => $tab_data ) {
 				$addclass = '';
-				if ( $id === $_GET['tab'] ) { // phpcs:ignore
+				if ( $id === $tab ) {
 					$addclass = ' nav-tab-active';
 				}
 				$display = '';
-				if ( ! $tab['display'] ) {
+				if ( ! $tab_data['display'] ) {
 					$display = 'display:none;';
 				}
 				$tab_url = wp_nonce_url( network_admin_url( 'admin.php?page=backwpupeditjob&tab=' . rawurlencode( $id ) . '&jobid=' . absint( $jobid ) ), 'edit-job' );
-				echo '<a href="' . esc_url( $tab_url ) . '" class="nav-tab' . esc_attr( $addclass ) . '" id="tab-' . esc_attr( $id ) . '" data-nexttab="' . esc_attr( $id ) . '" style=' . esc_attr( $display ) . '>' . esc_html( $tab['name'] ) . '</a>';
+				echo '<a href="' . esc_url( $tab_url ) . '" class="nav-tab' . esc_attr( $addclass ) . '" id="tab-' . esc_attr( $id ) . '" data-nexttab="' . esc_attr( $id ) . '" style=' . esc_attr( $display ) . '>' . esc_html( $tab_data['name'] ) . '</a>';
 			}
 			echo '</h2>';
 		  // phpcs:disable
-		  //display messages
+		  // Display messages.
 		  BackWPup_Admin::display_messages();
 		  echo '<form name="editjob" id="editjob" method="post" action="' . esc_attr( admin_url( 'admin-post.php' ) ) . '">';
 		  echo '<input readonly disabled type="hidden" id="jobid" name="jobid" value="' . esc_attr( $jobid ) . '" />';
-		  echo '<input readonly disabled type="hidden" name="tab" value="' . esc_attr( $_GET['tab'] ) . '" />';
-		  echo '<input readonly disabled type="hidden" name="nexttab" value="' . esc_attr( $_GET['tab'] ) . '" />';
+		  echo '<input readonly disabled type="hidden" name="tab" value="' . esc_attr( $tab ) . '" />';
+		  echo '<input readonly disabled type="hidden" name="nexttab" value="' . esc_attr( $tab ) . '" />';
 		  echo '<input readonly disabled type="hidden" name="page" value="backwpupeditjob" />';
 		  echo '<input readonly disabled type="hidden" name="action" value="backwpup" />';
 		  echo '<input readonly disabled type="hidden" name="anchor" value="" />';
 		  wp_nonce_field( 'backwpupeditjob_page' );
 		  wp_nonce_field( 'backwpup_ajax_nonce', 'backwpupajaxnonce', false );
 
-		  switch ($_GET['tab']) {
+		  switch ( $tab ) {
 				case 'job':
 					?>
 				<div class="table" id="info-tab-job">
@@ -467,7 +527,7 @@ class BackWPup_Page_Editjob {
 							<th scope="row"><label for="archivename"><?php esc_html_e('Archive name', 'backwpup'); ?></label></th>
 							<td>
 								<input readonly disabled name="archivename" type="text" id="archivename" placeholder="%Y-%m-%d_%H-%i-%s_%hash%" value="<?php echo esc_attr( BackWPup_Option::get( $jobid, 'archivenamenohash' ) ); ?>" class="regular-text code" />
-								<p><?php _e( '<em>Note</em>: In order for backup file tracking to work, %hash% must be included anywhere in the archive name.', 'backwpup' ); ?></p>
+								<p><em><?php esc_html_e( 'Note:', 'backwpup' ); ?></em> <?php esc_html_e( 'In order for backup file tracking to work, %hash% must be included anywhere in the archive name.', 'backwpup' ); ?></p>
 									<?php
 									$archivename = BackWPup_Option::substitute_date_vars(
 										BackWPup_Option::get($jobid, 'archivenamenohash')
@@ -500,19 +560,38 @@ class BackWPup_Page_Editjob {
 								<fieldset>
 									<legend class="screen-reader-text"><span><?php esc_html_e('Archive Format', 'backwpup'); ?></span></legend>
 									<?php
-									if ( class_exists( \ZipArchive::class ) ) {
-										echo '<p><label for="idarchiveformat-zip"><input readonly disabled class="radio" type="radio"' . checked( '.zip', $archive_format_option, false ) . ' name="archiveformat" id="idarchiveformat-zip" value=".zip" /> ' . esc_html__( 'Zip', 'backwpup' ) . '</label></p>';
-										} else {
-										echo '<p><label for="idarchiveformat-zip"><input readonly disabled class="radio" type="radio"' . checked( '.zip', $archive_format_option, false ) . ' name="archiveformat" id="idarchiveformat-zip" value=".zip" disabled="disabled" /> ' . esc_html__( 'Zip', 'backwpup' ) . '</label>';
-										echo '<br /><span class="description">' . esc_html( __( 'ZipArchive PHP class is missing, so BackWPUp will use PclZip instead.', 'backwpup' ) ) . '</span></p>';
+									$format_config = [
+										'.zip'    => [
+											'label'               => __( 'Zip', 'backwpup' ),
+											'id'                  => 'idarchiveformat-zip',
+											'available'           => class_exists( \ZipArchive::class ),
+											'disabled_description' => __( 'ZipArchive PHP class is missing, so BackWPUp will use PclZip instead.', 'backwpup' ),
+										],
+										'.tar'    => [
+											'label'               => __( 'Tar', 'backwpup' ),
+											'id'                  => 'idarchiveformat-tar',
+											'available'           => true,
+											'disabled_description' => '',
+										],
+										'.tar.gz' => [
+											'label'               => __( 'Tar GZip', 'backwpup' ),
+											'id'                  => 'idarchiveformat-targz',
+											'available'           => function_exists( 'gzopen' ),
+											'disabled_description' => sprintf( __( 'Disabled due to missing %s PHP function.', 'backwpup' ), 'gzopen()' ),
+										],
+									];
+									foreach ( BackWPup_Option::get_allowed_archive_formats() as $format ) {
+										if ( ! isset( $format_config[ $format ] ) ) {
+											continue;
 										}
-									echo '<p><label for="idarchiveformat-tar"><input readonly disabled class="radio" type="radio"' . checked( '.tar', $archive_format_option, false ) . ' name="archiveformat" id="idarchiveformat-tar" value=".tar" /> ' . esc_html__( 'Tar', 'backwpup' ) . '</label></p>';
-									if ( function_exists( 'gzopen' ) ) {
-									  echo '<p><label for="idarchiveformat-targz"><input readonly disabled class="radio" type="radio"' . checked( '.tar.gz', $archive_format_option, false ) . ' name="archiveformat" id="idarchiveformat-targz" value=".tar.gz" /> ' . esc_html__( 'Tar GZip', 'backwpup' ) . '</label></p>';
-									  } else {
-									echo '<p><label for="idarchiveformat-targz"><input readonly disabled class="radio" type="radio"' . checked( '.tar.gz', $archive_format_option, false ) . ' name="archiveformat" id="idarchiveformat-targz" value=".tar.gz" disabled="disabled" /> ' . esc_html__( 'Tar GZip', 'backwpup' ) . '</label>';
-									echo '<br /><span class="description">' . esc_html( sprintf( __( 'Disabled due to missing %s PHP function.', 'backwpup' ), 'gzopen()' ) ) . '</span></p>';
-									  }
+										$config   = $format_config[ $format ];
+										$disabled = $config['available'] ? '' : ' disabled="disabled"';
+										echo '<p><label for="' . esc_attr( $config['id'] ) . '"><input readonly disabled class="radio" type="radio"' . checked( $format, $archive_format_option, false ) . ' name="archiveformat" id="' . esc_attr( $config['id'] ) . '" value="' . esc_attr( $format ) . '"' . $disabled . ' /> ' . esc_html( $config['label'] ) . '</label>';
+										if ( ! $config['available'] && ! empty( $config['disabled_description'] ) ) {
+											echo '<br /><span class="description">' . esc_html( $config['disabled_description'] ) . '</span>';
+										}
+										echo '</p>';
+									}
 									?>
 								</fieldset>
 							</td>
@@ -542,11 +621,11 @@ class BackWPup_Page_Editjob {
 												}
 												?>
 										/>
-											<?php _e( 'Encrypt Archive', 'backwpup' ); // @phpcs:ignore?>
+											<?php esc_html_e( 'Encrypt Archive', 'backwpup' ); // @phpcs:ignore?>
 										</label>
 										<?php if ($disable_encryption) { ?>
 											<p class="description">
-												<?php _e('You must generate your encryption key in BackWPup Settings before you can enable this option.', 'backwpup'); ?>
+												<?php esc_html_e('You must generate your encryption key in BackWPup Settings before you can enable this option.', 'backwpup'); ?>
 											</p>
 										<?php } ?>
 									</fieldset>
@@ -700,23 +779,23 @@ class BackWPup_Page_Editjob {
 								$wday = explode(',', $cronstr['wday']);
 							}
 							?>
-						<tr class="wpcronbasic"<?php if (BackWPup_Option::get($jobid, 'cronselect') !== 'basic') {
+						<tr class="wpcronbasic"<?php if ( 'basic' !== BackWPup_Option::get( $jobid, 'cronselect' ) ) {
 							echo ' style="display:none;"';
 							}?>>
-							<th scope="row"><?php _e('Scheduler', 'backwpup'); ?></th>
+							<th scope="row"><?php esc_html_e('Scheduler', 'backwpup'); ?></th>
 							<td>
 								<table id="wpcronbasic">
 									<tr>
 										<th>
-											<?php _e('Type', 'backwpup'); ?>
+											<?php esc_html_e('Type', 'backwpup'); ?>
 										</th>
 										<th>
 										</th>
 										<th>
-											<?php _e('Hour', 'backwpup'); ?>
+											<?php esc_html_e('Hour', 'backwpup'); ?>
 										</th>
 										<th>
-											<?php _e('Minute', 'backwpup'); ?>
+											<?php esc_html_e('Minute', 'backwpup'); ?>
 										</th>
 									</tr>
 									<tr>
@@ -782,13 +861,13 @@ class BackWPup_Page_Editjob {
 								</table>
 							</td>
 						</tr>
-						<tr class="wpcronadvanced"<?php if (BackWPup_Option::get($jobid, 'cronselect') != 'advanced') {
-												echo ' style="display:none;"';
-											}?>>
-							<th scope="row"><?php _e('Scheduler', 'backwpup'); ?></th>
+						<tr class="wpcronadvanced"<?php if ( 'advanced' !== BackWPup_Option::get( $jobid, 'cronselect' ) ) {
+							echo ' style="display:none;"';
+							}?>>
+							<th scope="row"><?php esc_html_e('Scheduler', 'backwpup'); ?></th>
 							<td>
 								<div id="cron-min-box">
-									<b><?php _e('Minutes:', 'backwpup'); ?></b><br/>
+									<b><?php esc_html_e('Minutes:', 'backwpup'); ?></b><br/>
 										<?php
 										echo '<label for="idcronminutes"><input readonly disabled class="checkbox" type="checkbox"' . checked( in_array( '*', $minutes, true ), true, false ) . ' name="cronminutes[]" id="idcronminutes" value="*" /> ' . __( 'Any (*)', 'backwpup' ) . '</label><br />';
 										?>
@@ -801,7 +880,7 @@ class BackWPup_Page_Editjob {
 									</div>
 								</div>
 								<div id="cron-hour-box">
-									<b><?php _e('Hours:', 'backwpup'); ?></b><br/>
+									<b><?php esc_html_e('Hours:', 'backwpup'); ?></b><br/>
 									  <?php
 
 									  echo '<label for="idcronhours"><input readonly disabled class="checkbox" type="checkbox"' . checked( in_array( '*', $hours, true ), true, false ) . ' name="cronhours[]" id="idcronhours" value="*" /> ' . __( 'Any (*)', 'backwpup' ) . '</label><br />';
@@ -815,9 +894,9 @@ class BackWPup_Page_Editjob {
 									</div>
 								</div>
 								<div id="cron-day-box">
-									<b><?php _e( 'Day of Month:', 'backwpup' ); ?></b><br/>
+									<b><?php esc_html_e( 'Day of Month:', 'backwpup' ); ?></b><br/>
 									<label for="idcronmday"><input readonly disabled class="checkbox" type="checkbox"<?php checked( in_array( '*', $mday, true ), true, true ); ?>
-											name="cronmday[]" id="idcronmday" value="*"/> <?php _e( 'Any (*)', 'backwpup' ); ?></label>
+											name="cronmday[]" id="idcronmday" value="*"/> <?php esc_html_e( 'Any (*)', 'backwpup' ); ?></label>
 									<br/>
 
 									<div id="cron-day">
@@ -829,7 +908,7 @@ class BackWPup_Page_Editjob {
 									</div>
 								</div>
 								<div id="cron-month-box">
-									<b><?php _e('Month:', 'backwpup'); ?></b><br/>
+									<b><?php esc_html_e('Month:', 'backwpup'); ?></b><br/>
 										<?php
 										echo '<label for="idcronmon"><input readonly disabled class="checkbox" type="checkbox"' . checked( in_array( '*', $mon, true ), true, false ) . ' name="cronmon[]" id="idcronmon" value="*" /> ' . esc_html__( 'Any (*)', 'backwpup' ) . '</label><br />';
 										?>
@@ -876,9 +955,9 @@ class BackWPup_Page_Editjob {
 					break;
 
 				default:
-					echo '<div class="table" id="info-tab-' . esc_attr($_GET['tab']) . '">';
-					if ( strstr( (string) $_GET['tab'], 'jobtype-' ) ) {
-						$id = strtoupper( str_replace( 'jobtype-', '', (string) $_GET['tab'] ) );
+					echo '<div class="table" id="info-tab-' . esc_attr( $tab ) . '">';
+					if ( false !== strpos( $tab, 'jobtype-' ) ) {
+						$id = strtoupper( str_replace( 'jobtype-', '', $tab ) );
 						$job_types[ $id ]->edit_tab( $jobid );
 					}
 					echo '</div>';
@@ -890,7 +969,7 @@ class BackWPup_Page_Editjob {
 
 	<script type="text/javascript">
 		jQuery(document).ready(function ($) {
-			// auto post if things changed
+			// Auto post if things changed.
 			var changed = false;
 			$( '#editjob' ).on('change',  function () {
 				changed = true;
@@ -905,100 +984,116 @@ class BackWPup_Page_Editjob {
 		});
 	</script>
 		  <?php
-		  //add inline js
-		  if (strstr((string) $_GET['tab'], 'dest-')) {
-				$dest_object = BackWPup::get_destination(str_replace('dest-', '', sanitize_text_field($_GET['tab'])));
+		  // Add inline JS.
+		  if ( false !== strpos( $tab, 'dest-' ) ) {
+				$dest_object = BackWPup::get_destination( str_replace( 'dest-', '', $tab ) );
 				$dest_object->edit_inline_js();
 		  }
-		  if (strstr((string) $_GET['tab'], 'jobtype-')) {
-				$id = strtoupper(str_replace('jobtype-', '', sanitize_text_field($_GET['tab'])));
-				$job_types[$id]->edit_inline_js();
+		  if ( false !== strpos( $tab, 'jobtype-' ) ) {
+				$id = strtoupper( str_replace( 'jobtype-', '', $tab ) );
+				$job_types[ $id ]->edit_inline_js();
 		  }
 		  // phpcs:enable
 	}
 
 	/**
-	 * @static
+	 * Output cron schedule text.
 	 *
-	 * @param string $args
+	 * @param array|string $args Cron data when called from the page render.
 	 *
 	 * @return void
 	 */
-	public static function ajax_cron_text($args = '')
-	{
-		if (is_array($args)) {
-			extract($args);
-			$ajax = false;
+	public static function ajax_cron_text( $args = '' ) {
+		if ( is_array( $args ) ) {
+			$cronstamp = isset( $args['cronstamp'] ) ? (string) $args['cronstamp'] : '';
+			$crontype  = isset( $args['crontype'] ) ? (string) $args['crontype'] : '';
+			$ajax      = false;
 		} else {
-			if (!current_user_can('backwpup_jobs_edit')) {
-				wp_die(-1);
+			if ( ! current_user_can( 'backwpup_jobs_edit' ) ) {
+				wp_die( -1 );
 			}
-			check_ajax_referer('backwpup_ajax_nonce');
-			if (empty($_POST['cronminutes']) || $_POST['cronminutes'][0] == '*') {
-				if (!empty($_POST['cronminutes'][1])) {
-					$_POST['cronminutes'] = ['*/' . $_POST['cronminutes'][1]];
-				} else {
-					$_POST['cronminutes'] = ['*'];
-				}
+			check_ajax_referer( 'backwpup_ajax_nonce' );
+
+			$post_data   = wp_unslash( $_POST );
+			$cronminutes = isset( $post_data['cronminutes'] ) ? (array) $post_data['cronminutes'] : [];
+			$cronminutes = array_map( 'sanitize_text_field', $cronminutes );
+			$cronhours   = isset( $post_data['cronhours'] ) ? (array) $post_data['cronhours'] : [];
+			$cronhours   = array_map( 'sanitize_text_field', $cronhours );
+			$cronmday    = isset( $post_data['cronmday'] ) ? (array) $post_data['cronmday'] : [];
+			$cronmday    = array_map( 'sanitize_text_field', $cronmday );
+			$cronmon     = isset( $post_data['cronmon'] ) ? (array) $post_data['cronmon'] : [];
+			$cronmon     = array_map( 'sanitize_text_field', $cronmon );
+			$cronwday    = isset( $post_data['cronwday'] ) ? (array) $post_data['cronwday'] : [];
+			$cronwday    = array_map( 'sanitize_text_field', $cronwday );
+
+			$cronminutes_first = $cronminutes[0] ?? '';
+			if ( '' === $cronminutes_first || '*' === $cronminutes_first ) {
+				$cronminutes_step = $cronminutes[1] ?? '';
+				$cronminutes      = '' !== $cronminutes_step ? [ '*/' . $cronminutes_step ] : [ '*' ];
 			}
-			if (empty($_POST['cronhours']) || $_POST['cronhours'][0] == '*') {
-				if (!empty($_POST['cronhours'][1])) {
-					$_POST['cronhours'] = ['*/' . $_POST['cronhours'][1]];
-				} else {
-					$_POST['cronhours'] = ['*'];
-				}
+			$cronhours_first = $cronhours[0] ?? '';
+			if ( '' === $cronhours_first || '*' === $cronhours_first ) {
+				$cronhours_step = $cronhours[1] ?? '';
+				$cronhours      = '' !== $cronhours_step ? [ '*/' . $cronhours_step ] : [ '*' ];
 			}
-			if (empty($_POST['cronmday']) || $_POST['cronmday'][0] == '*') {
-				if (!empty($_POST['cronmday'][1])) {
-					$_POST['cronmday'] = ['*/' . $_POST['cronmday'][1]];
-				} else {
-					$_POST['cronmday'] = ['*'];
-				}
+			$cronmday_first = $cronmday[0] ?? '';
+			if ( '' === $cronmday_first || '*' === $cronmday_first ) {
+				$cronmday_step = $cronmday[1] ?? '';
+				$cronmday      = '' !== $cronmday_step ? [ '*/' . $cronmday_step ] : [ '*' ];
 			}
-			if (empty($_POST['cronmon']) || $_POST['cronmon'][0] == '*') {
-				if (!empty($_POST['cronmon'][1])) {
-					$_POST['cronmon'] = ['*/' . $_POST['cronmon'][1]];
-				} else {
-					$_POST['cronmon'] = ['*'];
-				}
+			$cronmon_first = $cronmon[0] ?? '';
+			if ( '' === $cronmon_first || '*' === $cronmon_first ) {
+				$cronmon_step = $cronmon[1] ?? '';
+				$cronmon      = '' !== $cronmon_step ? [ '*/' . $cronmon_step ] : [ '*' ];
 			}
-			if (empty($_POST['cronwday']) || $_POST['cronwday'][0] == '*') {
-				if (!empty($_POST['cronwday'][1])) {
-					$_POST['cronwday'] = ['*/' . $_POST['cronwday'][1]];
-				} else {
-					$_POST['cronwday'] = ['*'];
-				}
+			$cronwday_first = $cronwday[0] ?? '';
+			if ( '' === $cronwday_first || '*' === $cronwday_first ) {
+				$cronwday_step = $cronwday[1] ?? '';
+				$cronwday      = '' !== $cronwday_step ? [ '*/' . $cronwday_step ] : [ '*' ];
 			}
-			$crontype = $_POST['crontype'];
-			$cronstamp = implode(',', $_POST['cronminutes']) . ' ' . implode(',', $_POST['cronhours']) . ' ' . implode(',', $_POST['cronmday']) . ' ' . implode(',', $_POST['cronmon']) . ' ' . implode(',', $_POST['cronwday']);
-			$ajax = true;
+
+			$crontype  = isset( $post_data['crontype'] ) ? sanitize_text_field( $post_data['crontype'] ) : '';
+			$cronstamp = implode( ',', $cronminutes ) . ' ' . implode( ',', $cronhours ) . ' ' . implode( ',', $cronmday ) . ' ' . implode( ',', $cronmon ) . ' ' . implode( ',', $cronwday );
+			$ajax      = true;
 		}
 		echo '<p class="wpcron" id="schedulecron">';
 
-		if ($crontype == 'advanced') {
-			echo str_replace('\"', '"', __('Working as <a href="http://wikipedia.org/wiki/Cron">Cron</a> schedule:', 'backwpup'));
-			echo ' <i><b>' . esc_attr($cronstamp) . '</b></i><br />';
+		if ( 'advanced' === $crontype ) {
+			echo wp_kses(
+			str_replace(
+				'\"',
+				'"',
+				__( 'Working as <a href="http://wikipedia.org/wiki/Cron">Cron</a> schedule:', 'backwpup' )
+			),
+			[
+				'a' => [
+					'href' => [],
+				],
+			]
+			);
+			echo ' <i><b>' . esc_html( $cronstamp ) . '</b></i><br />';
 		}
 
 		$cronstr = [];
-		[$cronstr['minutes'], $cronstr['hours'], $cronstr['mday'], $cronstr['mon'], $cronstr['wday']] = explode(' ', $cronstamp, 5);
-		if (false !== strpos($cronstr['minutes'], '*/') || $cronstr['minutes'] == '*') {
-			$repeatmins = str_replace('*/', '', $cronstr['minutes']);
-			if ($repeatmins == '*' || empty($repeatmins)) {
+		[$cronstr['minutes'], $cronstr['hours'], $cronstr['mday'], $cronstr['mon'], $cronstr['wday']] = explode( ' ', $cronstamp, 5 );
+		if ( false !== strpos( $cronstr['minutes'], '*/' ) || '*' === $cronstr['minutes'] ) {
+			$repeatmins = str_replace( '*/', '', $cronstr['minutes'] );
+			if ( '*' === $repeatmins || empty( $repeatmins ) ) {
 				$repeatmins = 5;
 			}
-			echo '<span class="bwu-message-error">' . sprintf(__('ATTENTION: Job runs every %d minutes!', 'backwpup'), $repeatmins) . '</span><br />';
+			// translators: %d: number of minutes.
+			echo '<span class="bwu-message-error">' . sprintf( esc_html__( 'ATTENTION: Job runs every %d minutes!', 'backwpup' ), absint( $repeatmins ) ) . '</span><br />';
 		}
-		$cron_next = BackWPup_Cron::cron_next($cronstamp) + (get_option('gmt_offset') * 3600);
-		if (PHP_INT_MAX === $cron_next) {
-			echo '<span class="bwu-message-error">' . __('ATTENTION: Can\'t calculate cron!', 'backwpup') . '</span><br />';
+		$cron_next = BackWPup_Cron::cron_next( $cronstamp ) + ( get_option( 'gmt_offset' ) * 3600 );
+		if ( PHP_INT_MAX === $cron_next ) {
+			echo '<span class="bwu-message-error">' . esc_html__( 'ATTENTION: Can\'t calculate cron!', 'backwpup' ) . '</span><br />';
 		} else {
 			esc_html_e( 'Next runtime:', 'backwpup' );
-			echo ' <b>' . wp_date( 'D, j M Y, H:i', $cron_next ) . '</b>'; // @phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+			echo ' <b>' . esc_html( wp_date( 'D, j M Y, H:i', $cron_next ) ) . '</b>';
 		}
 		echo '</p>';
 
-		if ($ajax) {
+		if ( $ajax ) {
 			exit();
 		}
 	}

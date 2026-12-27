@@ -7,14 +7,11 @@ use BackWPup;
 use BackWPup_Admin;
 use BackWPup_Adminbar;
 use BackWPup_Cron;
-use BackWPup_EasyCron;
 use BackWPup_Install;
 use BackWPup_Job;
 use BackWPup_Page_Settings;
 use BackWPup_Pro;
 use BackWPup_ThirdParties;
-use BackWPup_WP_API;
-use BackWPup_WP_CLI;
 use Inpsyde\BackWPup\Pro\License\Api\LicenseActivation;
 use Inpsyde\BackWPup\Pro\License\Api\LicenseDeactivation;
 use Inpsyde\BackWPup\Pro\License\Api\LicenseStatusRequest;
@@ -25,13 +22,17 @@ use Inpsyde\BackWPup\Pro\License\LicenseSettingsView;
 use Inpsyde\BackWPup\Pro\License\LicenseSettingUpdater;
 use Inpsyde\BackWPup\Pro\Settings\EncryptionSettingsView;
 use Inpsyde\BackWPup\Pro\Settings\EncryptionSettingUpdater;
-use WP_CLI;
 use WPMedia\BackWPup\Admin\Options\Options;
 use WPMedia\BackWPup\Dependencies\League\Container\Argument\Literal\StringArgument;
 use WPMedia\BackWPup\Dependencies\League\Container\Container;
 use WPMedia\BackWPup\Dependencies\League\Container\ServiceProvider\ServiceProviderInterface;
 use WPMedia\BackWPup\EventManagement\EventManager;
 use WPMedia\BackWPup\EventManagement\SubscriberInterface;
+use WPMedia\BackWPup\License\Infrastructure\WpOptionsLicenseRepository;
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
 
 class Plugin {
 	/**
@@ -96,19 +97,6 @@ class Plugin {
 	}
 
 	/**
-	 * Load Plugin Translation.
-	 *
-	 * @return void
-	 */
-	public function load_plugin_textdomain(): void {
-		if ( is_textdomain_loaded( 'backwpup' ) ) {
-			return;
-		}
-
-		load_plugin_textdomain( 'backwpup', false, dirname( plugin_basename( $this->plugin_path ) ) . '/languages' );
-	}
-
-	/**
 	 * Plugin init.
 	 *
 	 * @return void
@@ -143,30 +131,6 @@ class Plugin {
 		// Register the third party services.
 		BackWPup_ThirdParties::register();
 
-		// Load pro features.
-		if ( BackWPup::is_pro() ) {
-			$license = new License(
-				get_site_option( 'license_product_id', '' ),
-				get_site_option( 'license_api_key', '' ),
-				get_site_option( 'license_instance_key' ) ?: wp_generate_password( 12, false ),
-				get_site_option( 'license_status', 'inactive' )
-			);
-
-			$plugin_update      = new PluginUpdate( $license, $plugin_data );
-			$plugin_information = new PluginInformation( $license, $plugin_data );
-
-			$pro = new BackWPup_Pro( $plugin_update, $plugin_information );
-			$pro->init();
-		}
-
-		// Only in backend.
-		$this->load_admin_backend( $plugin_data );
-
-		// Work with wp-cli.
-		if ( defined( WP_CLI::class ) && WP_CLI && method_exists( WP_CLI::class, 'add_command' ) ) {
-			WP_CLI::add_command( 'backwpup', BackWPup_WP_CLI::class );
-		}
-
 		$this->container->addShared(
 			'event_manager',
 			function () {
@@ -191,13 +155,46 @@ class Plugin {
 			$this->load_subscribers( $provider_instance );
 		}
 
+		// Load pro features.
+		if ( BackWPup::is_pro() ) {
+			/**
+			 * WpOptionsLicenseRepository instance.
+			 *
+			 * @var WpOptionsLicenseRepository $license_repository
+			 */
+			$license_repository = $this->container->get( 'license_repository' );
+			$instance_key       = $license_repository->get_instance_key();
+			$instance_key       = '' !== $instance_key ? $instance_key : wp_generate_password( 12, false );
+
+			$license = new License(
+				$license_repository->get_product_id(),
+				$license_repository->get_api_key(),
+				$instance_key,
+				$license_repository->get_status()
+			);
+
+			$plugin_update      = new PluginUpdate( $license, $plugin_data );
+			$plugin_information = new PluginInformation( $license, $plugin_data );
+
+			$pro = new BackWPup_Pro( $plugin_update, $plugin_information );
+			$pro->init();
+		}
+
+		// Only in backend.
+		$this->load_admin_backend( $plugin_data );
+
 		// WP-Cron.
-		if ( defined( 'DOING_CRON' ) && DOING_CRON ) {
+		if ( wp_doing_cron() ) {
 			if ( ! empty( $_GET['backwpup_run'] ) && class_exists( BackWPup_Job::class ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 				// Early disable caches.
 				BackWPup_Job::disable_caches();
 				// Add action for running jobs in wp-cron.php.
 				add_action( 'wp_loaded', [ BackWPup_Cron::class, 'cron_active' ], PHP_INT_MAX );
+				// For external-link (runext) job starts, the request comes from an outside
+				// cron service without a BackWPup auth cookie.  Pre-authenticate the
+				// configured user now (before the init hook) so that mu-plugins that
+				// restrict wp-cron.php to a specific user do not block the request.
+				BackWPup_Cron::preauth_for_external_run();
 			} else {
 				// Add cron actions.
 				add_action( 'backwpup_cron', [ BackWPup_Cron::class, 'run' ] );
@@ -207,6 +204,11 @@ class Plugin {
 			// If in cron the rest is not needed.
 			return;
 		}
+
+		// Inject the configured user's auth cookie into WordPress's own spawn_cron()
+		// loopback so that mu-plugins restricting wp-cron.php to a specific user do
+		// not block scheduled BackWPup jobs.
+		add_filter( 'cron_request', [ BackWPup_Cron::class, 'authenticate_cron_request' ] );
 
 		$this->loaded = true;
 	}
@@ -224,15 +226,17 @@ class Plugin {
 			return;
 		}
 
-		$settings_views    = [];
-		$settings_updaters = [];
+		$settings_views     = [];
+		$settings_updaters  = [];
+		$license_repository = null;
 
 		if ( BackWPup::is_pro() ) {
-			$activate   = new LicenseActivation( $plugin_data );
-			$deactivate = new LicenseDeactivation( $plugin_data );
-			$status     = new LicenseStatusRequest();
+			$activate        = new LicenseActivation( $plugin_data );
+			$deactivate      = new LicenseDeactivation( $plugin_data );
+			$status          = new LicenseStatusRequest();
+			$license_manager = $this->container->get( 'license_manager' );
 
-			$settings_views    = array_merge(
+			$settings_views     = array_merge(
 				$settings_views,
 				[
 					new EncryptionSettingsView(),
@@ -243,22 +247,25 @@ class Plugin {
 					),
 				]
 			);
-			$settings_updaters = array_merge(
+			$settings_updaters  = array_merge(
 				$settings_updaters,
 				[
 					new EncryptionSettingUpdater(),
 					new LicenseSettingUpdater(
 						$activate,
 						$deactivate,
-						$status
+						$status,
+						$license_manager
 					),
 				]
 			);
+			$license_repository = $this->container->get( 'license_repository' );
 		}
 
 		$settings = new BackWPup_Page_Settings(
 			$settings_views,
-			$settings_updaters
+			$settings_updaters,
+			$license_repository
 		);
 
 		$admin = new BackWPup_Admin( $settings );
@@ -275,8 +282,6 @@ class Plugin {
 			$admin_bar = new BackWPup_Adminbar( $admin );
 			add_action( 'init', [ $admin_bar, 'init' ] );
 		}
-
-		new BackWPup_EasyCron();
 	}
 
 	/**

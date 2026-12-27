@@ -65,10 +65,18 @@ class CloudSecureWP_Server_Error_Notification extends CloudSecureWP_Common {
 			$error['file'] = mb_substr( $error['file'], 0, 65535, 'UTF-8' );
 		}
 
-		$wpdb->query( 'START TRANSACTION' );
-		$wpdb->insert( $table_name, $error );
-		$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->prefix}cloudsecurewp_server_error WHERE id <= (SELECT id FROM (SELECT id FROM {$wpdb->prefix}cloudsecurewp_server_error ORDER BY id DESC LIMIT 1 OFFSET %d) tmp)", $max_items ) );
-		$wpdb->query( 'COMMIT' );
+		// INSERT と剪定はトランザクションで囲まない（剪定の失敗時に ROLLBACK で記録済みのエラー記録まで失われるのを防ぐ）
+		try {
+			$result = $wpdb->insert( $table_name, $error );
+			if ( $result === false || ! empty( $wpdb->last_error ) ) {
+				return;
+			}
+
+			// 古い記録の剪定。失敗しても超過分は次回の書き込み時に削除される
+			$wpdb->query( $wpdb->prepare( "DELETE FROM {$table_name} WHERE id <= (SELECT id FROM (SELECT id FROM {$table_name} ORDER BY id DESC LIMIT 1 OFFSET %d) tmp)", $max_items ) );
+		} catch ( Exception $e ) {
+			// mysqli がエラー時に例外を投げる環境（WordPress 5.9 未満 + PHP 8.1 以降）ではここで握りつぶし、リクエスト処理を継続する
+		}
 	}
 
 	/**
@@ -83,9 +91,11 @@ class CloudSecureWP_Server_Error_Notification extends CloudSecureWP_Common {
 	 */
 	public function get_server_errors( string $orderby, string $order, int $per_page, int $offset ): array {
 		global $wpdb;
-		$table_name        = $wpdb->prefix . self::TABLE_NAME;
-		$sanitized_orderby = sanitize_sql_orderby( "$orderby $order" );
-		$sql               = "SELECT * FROM $table_name ORDER BY $sanitized_orderby LIMIT %d OFFSET %d";
+		$table_name      = $wpdb->prefix . self::TABLE_NAME;
+		$allowed_orderby = array( 'created_at', 'type', 'message', 'file', 'line', 'id' );
+		$orderby         = in_array( $orderby, $allowed_orderby, true ) ? $orderby : 'created_at';
+		$order           = ( 'asc' === $order ) ? 'ASC' : 'DESC';
+		$sql             = "SELECT * FROM $table_name ORDER BY {$orderby} {$order} LIMIT %d OFFSET %d";
 
 		return array(
 			$wpdb->get_results( $wpdb->prepare( $sql, $per_page, $offset ), ARRAY_A ),
@@ -206,8 +216,11 @@ class CloudSecureWP_Server_Error_Notification extends CloudSecureWP_Common {
 			$last_sent   = get_option( $option_name );
 			if ( ! $last_sent || time() > $last_sent + HOUR_IN_SECONDS ) {
 				update_option( $option_name, time() );
-				$to = get_option( 'admin_email' );
-				$this->wp_send_mail( $to, esc_html( 'サーバーエラー通知' ), $this->get_body( $error ) );
+
+				$admins = $this->get_admin_users();
+				foreach ( $admins as $admin ) {
+					$this->wp_send_mail( $admin->user_email, esc_html( 'サーバーエラー通知' ), esc_html( $this->get_body( $error ) ) );
+				}
 			}
 		}
 
@@ -224,7 +237,7 @@ class CloudSecureWP_Server_Error_Notification extends CloudSecureWP_Common {
 
 		global $wpdb;
 		$table_name      = $this->get_table_name();
-		$table           = $wpdb->get_var( "SHOW TABLES LIKE '{$table_name}'" );
+		$table           = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table_name ) ) );
 		$charset_collate = $wpdb->get_charset_collate();
 
 	if ( ! is_null( $table ) ) {

@@ -2,6 +2,10 @@
 use BackWPup\Utils\BackWPupHelpers;
 use WPMedia\BackWPup\Adapters\OptionAdapter;
 
+if ( ! defined( 'ABSPATH' ) ) {
+    exit;
+}
+
 /**
  * @var int $job_id ID of the job we are retrieving the frequency settings for.
  */
@@ -16,44 +20,55 @@ if ( ! isset ( $job_id ) ) {
   return;
 }
 
-$job_cron = BackWPup_Option::get($job_id, 'cron', $optionAdapter->defaults_job('cron'));
-
+$job_cron    = BackWPup_Option::get($job_id, 'cron', $optionAdapter->defaults_job('cron'));
+$active_type = BackWPup_Option::get( $job_id, 'activetype' );
+$url = BackWPup_Job::get_jobrun_url( 'runext', $job_id );
 ?>
 
 <?php BackWPupHelpers::component("containers/scrollable-start", ["gap_size" => "small"]); ?>
 
 <?php
-try {
-  $current = BackWPup_Cron::parse_cron_expression($job_cron);
-} catch (Exception $e) {
-  BackWPupHelpers::component("alerts/error", [
-    "type" => "info",
-    "font" => "small",
-    "content" => __("Current cron expression is not supported by this UI.", 'backwpup'). ' ' . esc_html($job_cron),
-  ]);
-  $current = [
-    'frequency' => '',
-    'start_time' => '00:00',
-    'hourly_start_time'  => 0,
-    'monthly_start_day' => "",
-    'weekly_start_day' => "",
-  ];
+$current = [
+	'frequency'         => '',
+	'start_time'        => '00:00',
+	'hourly_start_time' => 0,
+	'monthly_start_day' => '',
+	'weekly_start_day'  => '',
+];
+
+if ( 'link' === $active_type ) {
+	$current['frequency'] = 'link';
+} else {
+	try {
+		$current = BackWPup_Cron::parse_cron_expression($job_cron);
+	} catch (Exception $e) {
+		BackWPupHelpers::component("alerts/error", [
+			"type" => "info",
+			"font" => "small",
+			"content" => __("Current cron expression is not supported by this UI.", 'backwpup') . ' ' . esc_html($job_cron),
+		]);
+	}
 }
 ?>
 
 <?php
-BackWPupHelpers::component("form/select", [
-  "name" => "frequency",
-  "label" => __("Frequency", 'backwpup'),
-  "trigger" => "frequency-job",
-  "value" => $basic_frequency ?? $current['frequency'], // hourly, daily, weekly, monthly   
-  "options" => wpm_apply_filters_typed( 'array', 'backwpup_backup_select_frequency_options', [
-    'hourly' => __('Hourly', 'backwpup'),
-    "daily" => __("Daily", 'backwpup'),
-    "weekly" => __("Weekly", 'backwpup'),
-    "monthly" => __("Monthly", 'backwpup'),
-  ], $job_id ),
-  "identifier" => 'backwpup_frequency',
+$options = wpm_apply_filters_typed( 'array', 'backwpup_backup_select_frequency_options', [
+	'hourly'  => __( 'Hourly', 'backwpup' ),
+	'daily'   => __( 'Daily', 'backwpup' ),
+	'weekly'  => __( 'Weekly', 'backwpup' ),
+	'monthly' => __( 'Monthly', 'backwpup' ),
+], $job_id );
+
+if( ! get_site_option( 'backwpup_onboarding', false ) ) {
+    $options['link'] =  __( 'Triggered by link', 'backwpup' );
+}
+BackWPupHelpers::component( 'form/select', [
+  'name'       => 'frequency',
+  'label'      => __( 'Frequency', 'backwpup' ),
+  'trigger'    => 'frequency-job',
+  'value'      => $basic_frequency ?? $current['frequency'], // hourly, daily, weekly, monthly, link
+  'options'    => $options,
+  'identifier' => 'backwpup_frequency',
 ]);
 ?>
 
@@ -160,6 +175,40 @@ BackWPupHelpers::component( 'alerts/info', [
   'content' => __( 'Enable "Reduced server load" in “Advanced Settings > Jobs” to reduce website load and keep your site running smoothly during hourly backups.', 'backwpup' ),
 ]);
 ?>
+</div>
+
+    <div class="js-backwpup-frequency-job-show-if-link">
+        <div class="bg-slate-300 text-black js-frequency-link-url pl-3 flex rounded-md mb-3">
+        <span class="backwpup-backup-link truncate self-center pr-3">
+	            <?php echo esc_url( $url['url'] ?? '' ); ?>
+        </span>
+            <button type="button"
+                    aria-label="Copy backup link to clipboard"
+                    class="js-backwpup-copy-clipboard rounded-md cursor-pointer py-2 px-4 bg-black text-white inline-block min-w-20 text-center">
+                Copy
+            </button>
+            <span class="sr-only" role="status" aria-live="polite" aria-atomic="true"></span>
+        </div>
+		<?php
+		BackWPupHelpers::component( 'alerts/info', [
+			'type'    => 'alert',
+			'font'    => 'small',
+			'content' => __(
+				"Use the link above to trigger this backup. The link stays the same even if you change the frequency and switch back to “Triggered by link.”",
+				'backwpup'
+			),
+		]);
+		?>
+    </div>
+<div class="mt-2 pl-3 pr-3">
+  <strong>
+    <?php esc_html_e( 'Start Backups with CLI:', 'backwpup' ); ?>
+  </strong>
+  <?php
+  $link_info_frequency = wpm_apply_filters_typed( 'string', 'backwpup_url_add_hash',"https://backwpup.com/docs/backwpup-wp-cli-commands/?utm_source=backwpup_plugin&utm_medium=plugin&utm_campaign=in_product&utm_content=wpcli_help" );
+  // translators: %1$s: link tag to backwpup.com, %2$s: closing link tag, %3$s: link tag to wp-cli.org.
+  printf( esc_html__( 'Use %1$sWP-CLI%2$s to run backups from the command line.', 'backwpup' ), '<a class="underline" href="' . esc_url( $link_info_frequency ) . '" target="_blank">', '</a>' );
+  ?>
 </div>
 
 <?php BackWPupHelpers::component("containers/scrollable-end"); ?>

@@ -2,8 +2,8 @@
 Contributors: xserverjp
 Tags: fonts,Webfonts
 Requires at least: 5.2
-Tested up to: 6.6.1
-Stable tag: 2.0.8
+Tested up to: 6.9
+Stable tag: 2.0.9
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -17,11 +17,11 @@ License URI: https://www.gnu.org/licenses/gpl-3.0.html
 また、カスタムフォントテーマ機能を使うことで33書体の中からフォントを自由に組み合わせることも可能です。
 
 = 利用対象 =
-エックスサーバーが提供する「エックスサーバー」「Xserverビジネス」「シンレンタルサーバー」「wpX Speed」の各レンタルサーバーをご契約の場合、無料で利用できる機能です。
+エックスサーバーが提供する「エックスサーバー」「Xserverビジネス」「シン・レンタルサーバー」「wpX Speed」の各レンタルサーバーをご契約の場合、無料で利用できる機能です。
 
 プラグインのインストールの他、各レンタルサーバーサービスの管理ツールより、Webフォントを使用するドメイン名の設定が必要となります。
 
-なお、「エックスサーバー」「Xserverビジネス」「シンレンタルサーバー」「wpX Speed」以外のサーバーでは動作しませんのでご注意ください。
+なお、「エックスサーバー」「Xserverビジネス」「シン・レンタルサーバー」「wpX Speed」以外のサーバーでは動作しませんのでご注意ください。
 
 
 = 利用できる書体 =
@@ -84,7 +84,7 @@ License URI: https://www.gnu.org/licenses/gpl-3.0.html
 　◇Xserverビジネス マニュアル
 　　https://support.xserver.ne.jp/manual/
 
-　◇シンレンタルサーバー マニュアル
+　◇シン・レンタルサーバー マニュアル
 　　https://www.shin-server.jp/support/manual/
 
 　◇wpX Speed マニュアル
@@ -96,7 +96,7 @@ License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
 == Installation ==
 ※このプラグインを使用するためには、エックスサーバー株式会社が提供する以下いずれかのレンタルサーバーサービスの契約が必要です。
-　「エックスサーバー」「Xserverビジネス」「シンレンタルサーバー」「wpX Speed」
+　「エックスサーバー」「Xserverビジネス」「シン・レンタルサーバー」「wpX Speed」
 
 1.「TypeSquare Webfonts for エックスサーバー」をプラグインディレクトリからダウンロードします。
 
@@ -105,7 +105,7 @@ License URI: https://www.gnu.org/licenses/gpl-3.0.html
 3.以下の管理画面からWebフォントを使用するドメイン名を設定します。
 　　エックスサーバー：サーバーパネル
 　　Xserverビジネス：サーバーパネル
-　　シンレンタルサーバー：サーバーパネル
+　　シン・レンタルサーバー：サーバーパネル
 　　wpX Speed：管理パネル
 
 
@@ -118,13 +118,16 @@ License URI: https://www.gnu.org/licenses/gpl-3.0.html
 　◇Xserverビジネス よくある質問
 　　https://support.xserver.ne.jp/faq/
 
-　◇シンレンタルサーバー よくある質問
+　◇シン・レンタルサーバー よくある質問
 　　https://www.shin-server.jp/support/faq/
 
 　◇wpX Speed よくある質問
 　　https://www.wpx.ne.jp/support/faq/
 
 == Changelog ==
+= 2.0.9 =
+* 軽微な修正
+
 = 2.0.8 =
 * 既知の脆弱性に対応
 

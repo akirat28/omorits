@@ -4,83 +4,92 @@
 
 namespace Composer\Autoload;
 
-class ComposerStaticInit5cbcfb1449c8529bdcab591b4c0578d6
+class ComposerStaticInit8ffe3e8c6db0c0ee137a291a5576959d
 {
     public static $files = array (
         '7b11c4dc42b3b3023073cb14e519683c' => __DIR__ . '/..' . '/ralouphie/getallheaders/src/getallheaders.php',
         '6e3fae29631ef280660b3cdad06f25a8' => __DIR__ . '/..' . '/symfony/deprecation-contracts/function.php',
         '37a3dc5111fe8f707ab4c132ef1dbc62' => __DIR__ . '/..' . '/guzzlehttp/guzzle/src/functions_include.php',
         '0e6d7bf4a5811bfa5cf40c5ccd6fae6a' => __DIR__ . '/..' . '/symfony/polyfill-mbstring/bootstrap.php',
-        'a4a119a56e50fbb293281d9a48007e0e' => __DIR__ . '/..' . '/symfony/polyfill-php80/bootstrap.php',
         'b067bc7112e384b61c701452d53a14a8' => __DIR__ . '/..' . '/mtdowling/jmespath.php/src/JmesPath.php',
         'decc78cc4436b1292c6c0d151b19445c' => __DIR__ . '/..' . '/phpseclib/phpseclib/phpseclib/bootstrap.php',
+        'a4a119a56e50fbb293281d9a48007e0e' => __DIR__ . '/..' . '/symfony/polyfill-php80/bootstrap.php',
+        '6c592737b91137905268e9a0eb968869' => __DIR__ . '/..' . '/wp-media/apply-filters-typed/functions.php',
         '8a9dc1de0ca7e01f3e08231539562f61' => __DIR__ . '/..' . '/aws/aws-sdk-php/src/functions.php',
         '2c102faa651ef8ea5874edb585946bce' => __DIR__ . '/..' . '/swiftmailer/swiftmailer/lib/swift_required.php',
-        '6c592737b91137905268e9a0eb968869' => __DIR__ . '/..' . '/wp-media/apply-filters-typed/functions.php',
     );
 
     public static $prefixLengthsPsr4 = array (
-        'p' => 
+        'p' =>
         array (
             'phpseclib3\\' => 11,
         ),
-        'W' => 
+        'c' =>
+        array (
+            'cweagans\\Composer\\' => 18,
+        ),
+        'W' =>
         array (
             'Webmozart\\Assert\\' => 17,
-            'WPMedia\\Mixpanel\\' => 17,
+            'WPMedia\\MCP\\OAuth\\' => 18,
             'WPMedia\\Beta\\' => 13,
             'WPMedia\\BackWPup\\Tracking\\' => 26,
             'WPMedia\\BackWPup\\StorageProviders\\' => 34,
             'WPMedia\\BackWPup\\Plugin\\' => 24,
+            'WPMedia\\BackWPup\\MCP\\' => 21,
+            'WPMedia\\BackWPup\\Log\\' => 21,
             'WPMedia\\BackWPup\\License\\' => 25,
             'WPMedia\\BackWPup\\Jobs\\' => 22,
             'WPMedia\\BackWPup\\Hosting\\' => 25,
             'WPMedia\\BackWPup\\Frontend\\' => 26,
+            'WPMedia\\BackWPup\\Dependencies\\WPMedia\\Mixpanel\\' => 47,
+            'WPMedia\\BackWPup\\Dependencies\\Psr\\Container\\' => 44,
+            'WPMedia\\BackWPup\\Dependencies\\League\\Container\\' => 47,
+            'WPMedia\\BackWPup\\Dependencies\\BerlinDB\\' => 39,
             'WPMedia\\BackWPup\\Dependencies\\' => 30,
             'WPMedia\\BackWPup\\Common\\' => 24,
+            'WPMedia\\BackWPup\\Cli\\' => 21,
             'WPMedia\\BackWPup\\Beta\\' => 22,
             'WPMedia\\BackWPup\\Backups\\' => 25,
             'WPMedia\\BackWPup\\Backup\\' => 24,
             'WPMedia\\BackWPup\\Admin\\' => 23,
             'WPMedia\\BackWPup\\Adapters\\' => 26,
+            'WPMedia\\BackWPup\\Abilities\\' => 27,
             'WPMedia\\BackWPup\\API\\' => 21,
         ),
-        'S' => 
+        'S' =>
         array (
             'Symfony\\Polyfill\\Php80\\' => 23,
             'Symfony\\Polyfill\\Mbstring\\' => 26,
-            'Symfony\\Contracts\\EventDispatcher\\' => 34,
             'Symfony\\Component\\OptionsResolver\\' => 34,
-            'Symfony\\Component\\EventDispatcher\\' => 34,
         ),
-        'P' => 
+        'P' =>
         array (
             'Psr\\Log\\' => 8,
             'Psr\\Http\\Message\\' => 17,
             'Psr\\Http\\Client\\' => 16,
-            'Psr\\Container\\' => 14,
             'ParagonIE\\ConstantTime\\' => 23,
         ),
-        'M' => 
+        'M' =>
         array (
             'Monolog\\' => 8,
             'Microsoft\\Graph\\' => 16,
             'MicrosoftAzure\\Storage\\Common\\' => 30,
             'MicrosoftAzure\\Storage\\Blob\\' => 28,
         ),
-        'L' => 
+        'L' =>
         array (
             'Liborm85\\ComposerVendorCleaner\\' => 31,
         ),
-        'K' => 
+        'K' =>
         array (
             'Krizalys\\Onedrive\\' => 18,
         ),
-        'J' => 
+        'J' =>
         array (
             'JmesPath\\' => 9,
         ),
-        'I' => 
+        'I' =>
         array (
             'Inpsyde\\Restore\\' => 16,
             'Inpsyde\\BackWPup\\Infrastructure\\' => 32,
@@ -88,233 +97,252 @@ class ComposerStaticInit5cbcfb1449c8529bdcab591b4c0578d6
             'Inpsyde\\BackWPupShared\\' => 23,
             'Inpsyde\\Assert\\' => 15,
         ),
-        'G' => 
+        'G' =>
         array (
             'GuzzleHttp\\Psr7\\' => 16,
             'GuzzleHttp\\Promise\\' => 19,
             'GuzzleHttp\\' => 11,
         ),
-        'B' => 
+        'B' =>
         array (
-            'Beta\\Microsoft\\Graph\\' => 21,
             'Base32\\' => 7,
         ),
-        'A' => 
+        'A' =>
         array (
             'Aws\\' => 4,
         ),
     );
 
     public static $prefixDirsPsr4 = array (
-        'phpseclib3\\' => 
+        'phpseclib3\\' =>
         array (
             0 => __DIR__ . '/..' . '/phpseclib/phpseclib/phpseclib',
         ),
-        'Webmozart\\Assert\\' => 
+        'cweagans\\Composer\\' =>
+        array (
+            0 => __DIR__ . '/..' . '/cweagans/composer-patches/src',
+        ),
+        'Webmozart\\Assert\\' =>
         array (
             0 => __DIR__ . '/..' . '/webmozart/assert/src',
         ),
-        'WPMedia\\Mixpanel\\' => 
+        'WPMedia\\MCP\\OAuth\\' =>
         array (
-            0 => __DIR__ . '/..' . '/wp-media/wp-mixpanel/src',
+            0 => __DIR__ . '/..' . '/wp-media/mcp-oauth/inc',
         ),
-        'WPMedia\\Beta\\' => 
+        'WPMedia\\Beta\\' =>
         array (
             0 => __DIR__ . '/..' . '/wp-media/wp-beta/src',
         ),
-        'WPMedia\\BackWPup\\Tracking\\' => 
+        'WPMedia\\BackWPup\\Tracking\\' =>
         array (
             0 => __DIR__ . '/../..' . '/src/Tracking',
         ),
-        'WPMedia\\BackWPup\\StorageProviders\\' => 
+        'WPMedia\\BackWPup\\StorageProviders\\' =>
         array (
             0 => __DIR__ . '/../..' . '/src/StorageProviders',
         ),
-        'WPMedia\\BackWPup\\Plugin\\' => 
+        'WPMedia\\BackWPup\\Plugin\\' =>
         array (
             0 => __DIR__ . '/../..' . '/src/Plugin',
         ),
-        'WPMedia\\BackWPup\\License\\' => 
+        'WPMedia\\BackWPup\\MCP\\' =>
+        array (
+            0 => __DIR__ . '/../..' . '/src/MCP',
+        ),
+        'WPMedia\\BackWPup\\Log\\' =>
+        array (
+            0 => __DIR__ . '/../..' . '/src/Log',
+        ),
+        'WPMedia\\BackWPup\\License\\' =>
         array (
             0 => __DIR__ . '/../..' . '/src/License',
         ),
-        'WPMedia\\BackWPup\\Jobs\\' => 
+        'WPMedia\\BackWPup\\Jobs\\' =>
         array (
             0 => __DIR__ . '/../..' . '/src/Jobs',
         ),
-        'WPMedia\\BackWPup\\Hosting\\' => 
+        'WPMedia\\BackWPup\\Hosting\\' =>
         array (
             0 => __DIR__ . '/../..' . '/src/Hosting',
         ),
-        'WPMedia\\BackWPup\\Frontend\\' => 
+        'WPMedia\\BackWPup\\Frontend\\' =>
         array (
             0 => __DIR__ . '/../..' . '/src/Frontend',
         ),
-        'WPMedia\\BackWPup\\Dependencies\\' => 
+        'WPMedia\\BackWPup\\Dependencies\\WPMedia\\Mixpanel\\' =>
+        array (
+            0 => __DIR__ . '/..' . '/wp-media/wp-mixpanel/src',
+        ),
+        'WPMedia\\BackWPup\\Dependencies\\Psr\\Container\\' =>
+        array (
+            0 => __DIR__ . '/..' . '/psr/container/src',
+        ),
+        'WPMedia\\BackWPup\\Dependencies\\League\\Container\\' =>
+        array (
+            0 => __DIR__ . '/..' . '/league/container/src',
+        ),
+        'WPMedia\\BackWPup\\Dependencies\\BerlinDB\\' =>
+        array (
+            0 => __DIR__ . '/..' . '/berlindb/core/src',
+        ),
+        'WPMedia\\BackWPup\\Dependencies\\' =>
         array (
             0 => __DIR__ . '/../..' . '/src/Dependencies',
         ),
-        'WPMedia\\BackWPup\\Common\\' => 
+        'WPMedia\\BackWPup\\Common\\' =>
         array (
             0 => __DIR__ . '/../..' . '/src/Common',
         ),
-        'WPMedia\\BackWPup\\Beta\\' => 
+        'WPMedia\\BackWPup\\Cli\\' =>
+        array (
+            0 => __DIR__ . '/../..' . '/src/Cli',
+        ),
+        'WPMedia\\BackWPup\\Beta\\' =>
         array (
             0 => __DIR__ . '/../..' . '/src/Beta',
         ),
-        'WPMedia\\BackWPup\\Backups\\' => 
+        'WPMedia\\BackWPup\\Backups\\' =>
         array (
             0 => __DIR__ . '/../..' . '/src/Backups',
         ),
-        'WPMedia\\BackWPup\\Backup\\' => 
+        'WPMedia\\BackWPup\\Backup\\' =>
         array (
             0 => __DIR__ . '/../..' . '/src/Backup',
         ),
-        'WPMedia\\BackWPup\\Admin\\' => 
+        'WPMedia\\BackWPup\\Admin\\' =>
         array (
             0 => __DIR__ . '/../..' . '/src/Admin',
         ),
-        'WPMedia\\BackWPup\\Adapters\\' => 
+        'WPMedia\\BackWPup\\Adapters\\' =>
         array (
             0 => __DIR__ . '/../..' . '/src/Adapters',
         ),
-        'WPMedia\\BackWPup\\API\\' => 
+        'WPMedia\\BackWPup\\Abilities\\' =>
+        array (
+            0 => __DIR__ . '/../..' . '/src/Abilities',
+        ),
+        'WPMedia\\BackWPup\\API\\' =>
         array (
             0 => __DIR__ . '/../..' . '/src/API',
         ),
-        'Symfony\\Polyfill\\Php80\\' => 
+        'Symfony\\Polyfill\\Php80\\' =>
         array (
             0 => __DIR__ . '/..' . '/symfony/polyfill-php80',
         ),
-        'Symfony\\Polyfill\\Mbstring\\' => 
+        'Symfony\\Polyfill\\Mbstring\\' =>
         array (
             0 => __DIR__ . '/..' . '/symfony/polyfill-mbstring',
         ),
-        'Symfony\\Contracts\\EventDispatcher\\' => 
-        array (
-            0 => __DIR__ . '/..' . '/symfony/event-dispatcher-contracts',
-        ),
-        'Symfony\\Component\\OptionsResolver\\' => 
+        'Symfony\\Component\\OptionsResolver\\' =>
         array (
             0 => __DIR__ . '/..' . '/symfony/options-resolver',
         ),
-        'Symfony\\Component\\EventDispatcher\\' => 
-        array (
-            0 => __DIR__ . '/..' . '/symfony/event-dispatcher',
-        ),
-        'Psr\\Log\\' => 
+        'Psr\\Log\\' =>
         array (
             0 => __DIR__ . '/..' . '/psr/log/Psr/Log',
         ),
-        'Psr\\Http\\Message\\' => 
+        'Psr\\Http\\Message\\' =>
         array (
             0 => __DIR__ . '/..' . '/psr/http-factory/src',
             1 => __DIR__ . '/..' . '/psr/http-message/src',
         ),
-        'Psr\\Http\\Client\\' => 
+        'Psr\\Http\\Client\\' =>
         array (
             0 => __DIR__ . '/..' . '/psr/http-client/src',
         ),
-        'Psr\\Container\\' => 
-        array (
-            0 => __DIR__ . '/..' . '/psr/container/src',
-        ),
-        'ParagonIE\\ConstantTime\\' => 
+        'ParagonIE\\ConstantTime\\' =>
         array (
             0 => __DIR__ . '/..' . '/paragonie/constant_time_encoding/src',
         ),
-        'Monolog\\' => 
+        'Monolog\\' =>
         array (
             0 => __DIR__ . '/..' . '/monolog/monolog/src/Monolog',
         ),
-        'Microsoft\\Graph\\' => 
+        'Microsoft\\Graph\\' =>
         array (
             0 => __DIR__ . '/..' . '/microsoft/microsoft-graph/src',
         ),
-        'MicrosoftAzure\\Storage\\Common\\' => 
+        'MicrosoftAzure\\Storage\\Common\\' =>
         array (
             0 => __DIR__ . '/..' . '/microsoft/azure-storage-common/src/Common',
         ),
-        'MicrosoftAzure\\Storage\\Blob\\' => 
+        'MicrosoftAzure\\Storage\\Blob\\' =>
         array (
             0 => __DIR__ . '/..' . '/microsoft/azure-storage-blob/src/Blob',
         ),
-        'Liborm85\\ComposerVendorCleaner\\' => 
+        'Liborm85\\ComposerVendorCleaner\\' =>
         array (
             0 => __DIR__ . '/..' . '/liborm85/composer-vendor-cleaner/src',
         ),
-        'Krizalys\\Onedrive\\' => 
+        'Krizalys\\Onedrive\\' =>
         array (
             0 => __DIR__ . '/..' . '/krizalys/onedrive-php-sdk/src',
         ),
-        'JmesPath\\' => 
+        'JmesPath\\' =>
         array (
             0 => __DIR__ . '/..' . '/mtdowling/jmespath.php/src',
         ),
-        'Inpsyde\\Restore\\' => 
+        'Inpsyde\\Restore\\' =>
         array (
             0 => __DIR__ . '/..' . '/inpsyde/backwpup-restore-shared/src',
         ),
-        'Inpsyde\\BackWPup\\Infrastructure\\' => 
+        'Inpsyde\\BackWPup\\Infrastructure\\' =>
         array (
             0 => __DIR__ . '/../..' . '/src/Infrastructure',
         ),
-        'Inpsyde\\BackWPup\\Archiver\\' => 
+        'Inpsyde\\BackWPup\\Archiver\\' =>
         array (
             0 => __DIR__ . '/..' . '/inpsyde/backwpup-archiver/src',
         ),
-        'Inpsyde\\BackWPupShared\\' => 
+        'Inpsyde\\BackWPupShared\\' =>
         array (
             0 => __DIR__ . '/..' . '/inpsyde/backwpup-shared/src',
         ),
-        'Inpsyde\\Assert\\' => 
+        'Inpsyde\\Assert\\' =>
         array (
             0 => __DIR__ . '/..' . '/inpsyde/assert/src',
         ),
-        'GuzzleHttp\\Psr7\\' => 
+        'GuzzleHttp\\Psr7\\' =>
         array (
             0 => __DIR__ . '/..' . '/guzzlehttp/psr7/src',
         ),
-        'GuzzleHttp\\Promise\\' => 
+        'GuzzleHttp\\Promise\\' =>
         array (
             0 => __DIR__ . '/..' . '/guzzlehttp/promises/src',
         ),
-        'GuzzleHttp\\' => 
+        'GuzzleHttp\\' =>
         array (
             0 => __DIR__ . '/..' . '/guzzlehttp/guzzle/src',
         ),
-        'Beta\\Microsoft\\Graph\\' => 
-        array (
-            0 => __DIR__ . '/..' . '/microsoft/microsoft-graph/src/Beta/Microsoft/Graph',
-        ),
-        'Base32\\' => 
+        'Base32\\' =>
         array (
             0 => __DIR__ . '/..' . '/christian-riesen/base32/src',
         ),
-        'Aws\\' => 
+        'Aws\\' =>
         array (
             0 => __DIR__ . '/..' . '/aws/aws-sdk-php/src',
         ),
     );
 
     public static $prefixesPsr0 = array (
-        'P' => 
+        'P' =>
         array (
-            'Pimple' => 
+            'Pimple' =>
             array (
                 0 => __DIR__ . '/..' . '/pimple/pimple/src',
             ),
         ),
-        'C' => 
+        'C' =>
         array (
-            'Console' => 
+            'Console' =>
             array (
                 0 => __DIR__ . '/..' . '/pear/console_getopt',
             ),
         ),
-        'A' => 
+        'A' =>
         array (
-            'Archive_Tar' => 
+            'Archive_Tar' =>
             array (
                 0 => __DIR__ . '/..' . '/pear/archive_tar',
             ),
@@ -378,8 +406,10 @@ class ComposerStaticInit5cbcfb1449c8529bdcab591b4c0578d6
         'BackWPup_Destination_Folder' => __DIR__ . '/../..' . '/inc/class-destination-folder.php',
         'BackWPup_Destination_Folder_Downloader' => __DIR__ . '/../..' . '/inc/class-destination-folder-downloader.php',
         'BackWPup_Destination_Ftp' => __DIR__ . '/../..' . '/inc/class-destination-ftp.php',
-        'BackWPup_Destination_Ftp_Connect' => __DIR__ . '/../..' . '/inc/class-destination-ftp-connect.php',
         'BackWPup_Destination_Ftp_Downloader' => __DIR__ . '/../..' . '/inc/class-destination-ftp-downloader.php',
+        'BackWPup_Destination_Ftp_Type' => __DIR__ . '/../..' . '/inc/class-destination-ftp-type.php',
+        'BackWPup_Destination_Ftp_Type_Exception' => __DIR__ . '/../..' . '/inc/class-destination-ftp-type-exception.php',
+        'BackWPup_Destination_Ftp_Type_Ftp' => __DIR__ . '/../..' . '/inc/class-destination-ftp-type-ftp.php',
         'BackWPup_Destination_MSAzure' => __DIR__ . '/../..' . '/inc/class-destination-msazure.php',
         'BackWPup_Destination_MSAzure_Downloader' => __DIR__ . '/../..' . '/inc/class-destination-msazure-downloader.php',
         'BackWPup_Destination_RSC' => __DIR__ . '/../..' . '/inc/class-destination-rsc.php',
@@ -388,12 +418,12 @@ class ComposerStaticInit5cbcfb1449c8529bdcab591b4c0578d6
         'BackWPup_Destination_S3_Downloader' => __DIR__ . '/../..' . '/inc/class-destination-s3-downloader.php',
         'BackWPup_Destination_SugarSync' => __DIR__ . '/../..' . '/inc/class-destination-sugarsync.php',
         'BackWPup_Destination_SugarSync_API' => __DIR__ . '/../..' . '/inc/class-destination-sugarsync-api.php',
-        'BackWPup_Destination_SugarSync_API_Exception' => __DIR__ . '/../..' . '/inc/class-destination-sugarsync.php',
+        'BackWPup_Destination_SugarSync_API_Exception' => __DIR__ . '/../..' . '/inc/class-destination-sugarsync-api-exception.php',
+        'BackWPup_Destination_SugarSync_Downloader' => __DIR__ . '/../..' . '/inc/class-destination-sugarsync-downloader.php',
         'BackWPup_Destinations' => __DIR__ . '/../..' . '/inc/class-destinations.php',
         'BackWPup_Directory' => __DIR__ . '/../..' . '/inc/class-directory.php',
         'BackWPup_Download_File' => __DIR__ . '/../..' . '/inc/class-download-file.php',
         'BackWPup_Download_File_Interface' => __DIR__ . '/../..' . '/inc/class-download-file-interface.php',
-        'BackWPup_EasyCron' => __DIR__ . '/../..' . '/inc/class-easycron.php',
         'BackWPup_Encryption' => __DIR__ . '/../..' . '/inc/class-encryption.php',
         'BackWPup_Encryption_Fallback' => __DIR__ . '/../..' . '/inc/class-encryption-fallback.php',
         'BackWPup_Encryption_Mcrypt' => __DIR__ . '/../..' . '/inc/class-encryption-mcrypt.php',
@@ -411,7 +441,7 @@ class ComposerStaticInit5cbcfb1449c8529bdcab591b4c0578d6
         'BackWPup_Message_Box' => __DIR__ . '/../..' . '/inc/class-message-box.php',
         'BackWPup_Migrate' => __DIR__ . '/../..' . '/inc/class-migrate.php',
         'BackWPup_MySQLDump' => __DIR__ . '/../..' . '/inc/class-mysqldump.php',
-        'BackWPup_MySQLDump_Exception' => __DIR__ . '/../..' . '/inc/class-mysqldump.php',
+        'BackWPup_MySQLDump_Exception' => __DIR__ . '/../..' . '/inc/class-mysqldump-exception.php',
         'BackWPup_Option' => __DIR__ . '/../..' . '/inc/class-option.php',
         'BackWPup_Page_About' => __DIR__ . '/../..' . '/inc/class-page-about.php',
         'BackWPup_Page_BackWPup' => __DIR__ . '/../..' . '/inc/class-page-backwpup.php',
@@ -432,14 +462,22 @@ class ComposerStaticInit5cbcfb1449c8529bdcab591b4c0578d6
         'BackWPup_System_Tests' => __DIR__ . '/../..' . '/inc/class-system-tests.php',
         'BackWPup_System_Tests_Runner' => __DIR__ . '/../..' . '/inc/class-system-tests-runner.php',
         'BackWPup_ThirdParties' => __DIR__ . '/../..' . '/inc/class-thirdparties.php',
-        'BackWPup_WP_CLI' => __DIR__ . '/../..' . '/inc/class-wp-cli.php',
+        'BackWPup_WPMedia_Base_MixpanelBase' => __DIR__ . '/..' . '/wp-media/wp-mixpanel/src/Classes/Base/MixpanelBase.php',
+        'BackWPup_WPMedia_ConsumerStrategies_AbstractConsumer' => __DIR__ . '/..' . '/wp-media/wp-mixpanel/src/Classes/ConsumerStrategies/AbstractConsumer.php',
+        'BackWPup_WPMedia_ConsumerStrategies_CurlConsumer' => __DIR__ . '/..' . '/wp-media/wp-mixpanel/src/Classes/ConsumerStrategies/CurlConsumer.php',
+        'BackWPup_WPMedia_ConsumerStrategies_FileConsumer' => __DIR__ . '/..' . '/wp-media/wp-mixpanel/src/Classes/ConsumerStrategies/FileConsumer.php',
+        'BackWPup_WPMedia_ConsumerStrategies_SocketConsumer' => __DIR__ . '/..' . '/wp-media/wp-mixpanel/src/Classes/ConsumerStrategies/SocketConsumer.php',
+        'BackWPup_WPMedia_Mixpanel' => __DIR__ . '/..' . '/wp-media/wp-mixpanel/src/Classes/Mixpanel.php',
+        'BackWPup_WPMedia_Producers_MixpanelBaseProducer' => __DIR__ . '/..' . '/wp-media/wp-mixpanel/src/Classes/Producers/MixpanelBaseProducer.php',
+        'BackWPup_WPMedia_Producers_MixpanelEvents' => __DIR__ . '/..' . '/wp-media/wp-mixpanel/src/Classes/Producers/MixpanelEvents.php',
+        'BackWPup_WPMedia_Producers_MixpanelGroups' => __DIR__ . '/..' . '/wp-media/wp-mixpanel/src/Classes/Producers/MixpanelGroups.php',
+        'BackWPup_WPMedia_Producers_MixpanelPeople' => __DIR__ . '/..' . '/wp-media/wp-mixpanel/src/Classes/Producers/MixpanelPeople.php',
         'BackWpUp_Destination_Downloader_Data' => __DIR__ . '/../..' . '/inc/class-destination-downloader-data.php',
         'BackWpup_Download_Handler' => __DIR__ . '/../..' . '/inc/class-download-handler.php',
         'Composer\\InstalledVersions' => __DIR__ . '/..' . '/composer/InstalledVersions.php',
         'Inpsyde\\BackWPup\\MsAzureDestinationConfiguration' => __DIR__ . '/../..' . '/inc/class-msazure-destination-configuration.php',
         'Inpsyde\\BackWPup\\Notice\\DismissibleNoticeOption' => __DIR__ . '/../..' . '/inc/Notice/DismissibleNoticeOption.php',
         'Inpsyde\\BackWPup\\Notice\\DropboxNotice' => __DIR__ . '/../..' . '/inc/Notice/DropboxNotice.php',
-        'Inpsyde\\BackWPup\\Notice\\EasycronUpdateNotice' => __DIR__ . '/../..' . '/inc/Notice/EasycronUpdateNotice.php',
         'Inpsyde\\BackWPup\\Notice\\EnvironmentNotice' => __DIR__ . '/../..' . '/inc/Notice/EnvironmentNotice.php',
         'Inpsyde\\BackWPup\\Notice\\EvaluateNotice' => __DIR__ . '/../..' . '/inc/Notice/EvaluateNotice.php',
         'Inpsyde\\BackWPup\\Notice\\Notice' => __DIR__ . '/../..' . '/inc/Notice/Notice.php',
@@ -478,25 +516,15 @@ class ComposerStaticInit5cbcfb1449c8529bdcab591b4c0578d6
         'WPMedia\\BackWPup\\EventManagement\\EventManager' => __DIR__ . '/../..' . '/inc/dependencies/wp-media/event-manager/EventManager.php',
         'WPMedia\\BackWPup\\EventManagement\\EventManagerAwareSubscriberInterface' => __DIR__ . '/../..' . '/inc/dependencies/wp-media/event-manager/EventManagerAwareSubscriberInterface.php',
         'WPMedia\\BackWPup\\EventManagement\\SubscriberInterface' => __DIR__ . '/../..' . '/inc/dependencies/wp-media/event-manager/SubscriberInterface.php',
-        'WPMedia_Base_MixpanelBase' => __DIR__ . '/..' . '/wp-media/wp-mixpanel/src/Classes/Base/MixpanelBase.php',
-        'WPMedia_ConsumerStrategies_AbstractConsumer' => __DIR__ . '/..' . '/wp-media/wp-mixpanel/src/Classes/ConsumerStrategies/AbstractConsumer.php',
-        'WPMedia_ConsumerStrategies_CurlConsumer' => __DIR__ . '/..' . '/wp-media/wp-mixpanel/src/Classes/ConsumerStrategies/CurlConsumer.php',
-        'WPMedia_ConsumerStrategies_FileConsumer' => __DIR__ . '/..' . '/wp-media/wp-mixpanel/src/Classes/ConsumerStrategies/FileConsumer.php',
-        'WPMedia_ConsumerStrategies_SocketConsumer' => __DIR__ . '/..' . '/wp-media/wp-mixpanel/src/Classes/ConsumerStrategies/SocketConsumer.php',
-        'WPMedia_Mixpanel' => __DIR__ . '/..' . '/wp-media/wp-mixpanel/src/Classes/Mixpanel.php',
-        'WPMedia_Producers_MixpanelBaseProducer' => __DIR__ . '/..' . '/wp-media/wp-mixpanel/src/Classes/Producers/MixpanelBaseProducer.php',
-        'WPMedia_Producers_MixpanelEvents' => __DIR__ . '/..' . '/wp-media/wp-mixpanel/src/Classes/Producers/MixpanelEvents.php',
-        'WPMedia_Producers_MixpanelGroups' => __DIR__ . '/..' . '/wp-media/wp-mixpanel/src/Classes/Producers/MixpanelGroups.php',
-        'WPMedia_Producers_MixpanelPeople' => __DIR__ . '/..' . '/wp-media/wp-mixpanel/src/Classes/Producers/MixpanelPeople.php',
     );
 
     public static function getInitializer(ClassLoader $loader)
     {
         return \Closure::bind(function () use ($loader) {
-            $loader->prefixLengthsPsr4 = ComposerStaticInit5cbcfb1449c8529bdcab591b4c0578d6::$prefixLengthsPsr4;
-            $loader->prefixDirsPsr4 = ComposerStaticInit5cbcfb1449c8529bdcab591b4c0578d6::$prefixDirsPsr4;
-            $loader->prefixesPsr0 = ComposerStaticInit5cbcfb1449c8529bdcab591b4c0578d6::$prefixesPsr0;
-            $loader->classMap = ComposerStaticInit5cbcfb1449c8529bdcab591b4c0578d6::$classMap;
+            $loader->prefixLengthsPsr4 = ComposerStaticInit8ffe3e8c6db0c0ee137a291a5576959d::$prefixLengthsPsr4;
+            $loader->prefixDirsPsr4 = ComposerStaticInit8ffe3e8c6db0c0ee137a291a5576959d::$prefixDirsPsr4;
+            $loader->prefixesPsr0 = ComposerStaticInit8ffe3e8c6db0c0ee137a291a5576959d::$prefixesPsr0;
+            $loader->classMap = ComposerStaticInit8ffe3e8c6db0c0ee137a291a5576959d::$classMap;
 
         }, null, ClassLoader::class);
     }

@@ -1,6 +1,10 @@
 <?php
 use BackWPup\Utils\BackWPupHelpers;
 
+if ( ! defined( 'ABSPATH' ) ) {
+    exit;
+}
+
 /**
  * @var int $job_id Job ID information
  * @var int $first_job_id ID of the first job we are retrieving the frequency settings for. (Only available during onboarding)
@@ -50,8 +54,7 @@ BackWPupHelpers::component("navigation-header", [
       'open' => true,
       'children' => "sidebar/parts/include-in-backup",
       'children_return' => false,
-      'children_data' => ['job_id' => $job_id],
-      'remove_item_center_class' => true
+      'children_data' => ['job_id' => $job_id]
   ]);
   ?>
 </div>

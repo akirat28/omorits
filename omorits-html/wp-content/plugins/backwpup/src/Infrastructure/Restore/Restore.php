@@ -18,6 +18,10 @@ use Inpsyde\Restore\Api\Module\Session\Session;
 use Inpsyde\Restore\LocalizeScripts;
 use Pimple\Exception\FrozenServiceException;
 
+if ( ! defined( 'ABSPATH' ) ) {
+    exit;
+}
+
 /**
  * Class Restore.
  *
@@ -49,6 +53,9 @@ final class Restore
         add_action('admin_head', [$this, 'localize_scripts']);
         add_action('backwpup_page_restore', [$this, 'boot']);
         add_action('backwpup_page_restore', [$this, 'handle_restore_log_download_request']);
+        // Priority 1, before ajax_handler() (hooked on admin_init above) ever registers the
+        // vendored AjaxHandler's own wp_ajax_save_migration callback at the default priority 10.
+        add_action('wp_ajax_save_migration', [$this, 'guard_migration_ajax'], 1);
 
         return $this;
     }
@@ -93,6 +100,21 @@ final class Restore
     }
 
     /**
+     * Guard the save_migration AJAX action behind the Pro edition.
+     *
+     * Migrate URL is a Pro-only feature, but the vendored AjaxHandler registers this action
+     * unconditionally and the UI only hides it client-side. Terminates the request with a JSON
+     * error on Free, before the vendored handler (registered later, at the default priority)
+     * ever runs.
+     */
+    public function guard_migration_ajax(): void
+    {
+        if (!\BackWPup::is_pro()) {
+            wp_send_json_error(['message' => __('This feature is only available in BackWPup Pro.', 'backwpup')]);
+        }
+    }
+
+    /**
      * Handle ajax request.
      *
      * @since 3.5.0
@@ -104,7 +126,7 @@ final class Restore
      */
     public function ajax_handler(): void
     {
-        if (\defined('DOING_AJAX') && DOING_AJAX && \defined('WP_ADMIN') && WP_ADMIN) {
+        if ( wp_doing_ajax() && is_admin() ) {
             restore_boot();
             /** @var AjaxHandler $ajaxHandler */
             $ajaxHandler = restore_container('ajax_handler');

@@ -5,19 +5,23 @@
  *
  * @since 3.0.0
  */
-abstract class BackWPup_Destinations
-{
-    /**
-     * @var string
-     */
-    private const CAPABILITY = 'backwpup_backups_download';
-    /**
-     * @var string[]
-     */
-    private const EXTENSIONS = [
-        '.tar.gz',
-        '.tar',
-        '.zip',
+abstract class BackWPup_Destinations {
+
+	/**
+	 * Download capability name.
+	 *
+	 * @var string
+	 */
+	private const CAPABILITY = 'backwpup_backups_download';
+	/**
+	 * Backup archive extensions.
+	 *
+	 * @var string[]
+	 */
+	private const EXTENSIONS = [
+		'.tar.gz',
+		'.tar',
+		'.zip',
 	];
 	/**
 	 * The local destination.
@@ -62,161 +66,321 @@ abstract class BackWPup_Destinations
 		],
 	];
 
-    abstract public function option_defaults(): array;
+	/**
+	 * Get default options for the destination.
+	 *
+	 * @return array
+	 */
+	abstract public function option_defaults(): array;
 
-    public function edit_auth(int $jobid): void
-    {
-    }
+	/**
+	 * Edit authentication settings.
+	 *
+	 * @param int $jobid Job id.
+	 *
+	 * @return void
+	 */
+	public function edit_auth( int $jobid ): void {
+	}
 
 	/**
 	 * Save the form data.
 	 *
-	 * @param int|array $jobid
+	 * @param int|array $jobid Job id or list of ids.
+	 *
 	 * @return void
 	 */
 	abstract public function edit_form_post_save( $jobid ): void;
 
-    /**
-     * use wp_enqueue_script() here to load js for tab.
-     */
-    public function admin_print_scripts(): void
-    {
-    }
+	/**
+	 * Use wp_enqueue_script() here to load JS for tab.
+	 *
+	 * @return void
+	 */
+	public function admin_print_scripts(): void {
+	}
 
-    public function edit_inline_js(): void
-    {
-    }
+	/**
+	 * Print inline JavaScript.
+	 *
+	 * @return void
+	 */
+	public function edit_inline_js(): void {
+	}
 
-    public function edit_ajax(): void
-    {
-    }
+	/**
+	 * Handle AJAX for destination settings.
+	 *
+	 * @return void
+	 */
+	public function edit_ajax(): void {
+	}
 
-    public function admin_print_styles(): void
-    {
-    }
+	/**
+	 * Enqueue admin styles.
+	 *
+	 * @return void
+	 */
+	public function admin_print_styles(): void {
+	}
 
-    public function file_delete(string $jobdest, string $backupfile): void
-    {
-    }
+	/**
+	 * Delete a file from the destination.
+	 *
+	 * @param string $jobdest    Destination identifier.
+	 * @param string $backupfile Backup file path.
+	 *
+	 * @return void
+	 */
+	public function file_delete( string $jobdest, string $backupfile ): void {
+	}
 
-    public function file_download(int $jobid, string $file_path, ?string $local_file_path = null): void
-    {
-        $filename = untrailingslashit(BackWPup::get_plugin_data('temp')) . '/' . basename($local_file_path ?: $file_path);
+	/**
+	 * Download a file from the destination.
+	 *
+	 * @param int         $jobid           Job id.
+	 * @param string      $file_path       Remote file path.
+	 * @param string|null $local_file_path Local file path.
+	 *
+	 * @return void
+	 */
+	public function file_download( int $jobid, string $file_path, ?string $local_file_path = null ): void {
+		// Dynamically get downloader class.
+		$class_name  = get_class( $this );
+		$parts       = explode( '_', $class_name );
+		$destination = array_pop( $parts );
 
-        // Dynamically get downloader class
-        $class_name = get_class($this);
-        $parts = explode('_', $class_name);
-        $destination = array_pop($parts);
+		// Rights first, so the refusal below tells nothing about which backups exist.
+		if ( ! current_user_can( self::CAPABILITY ) ) {
+			wp_die( esc_html__( 'Sorry, you are not allowed to download backups.', 'backwpup' ), '', [ 'response' => 403 ] );
+		}
 
-        $downloader = new BackWpup_Download_Handler(
-            new BackWPup_Download_File(
-                $filename,
-                static function (BackWPup_Download_File_Interface $obj) use (
-                    $filename,
-                    $file_path,
-                    $jobid,
-                    $destination
-                ): void {
-                    // Setup Destination service and download file.
-                    $factory = new BackWPup_Destination_Downloader_Factory();
-                    $downloader = $factory->create(
-                        $destination,
-                        $jobid,
-                        $file_path,
-                        $filename
-                    );
-                    $downloader->download_by_chunks();
+		// The path comes from the request: only a backup this job lists may be fetched with the stored credentials.
+		if ( ! $this->is_job_backup( $jobid . '_' . $destination, $file_path ) ) {
+			wp_die( esc_html__( 'This file is not a backup of this job.', 'backwpup' ), '', [ 'response' => 403 ] );
+		}
 
-                    exit();
-                },
-                self::CAPABILITY
-            ),
-            'backwpup_action_nonce',
-            self::CAPABILITY,
-            'download_backup_file'
-        );
+		$filename = untrailingslashit( BackWPup::get_plugin_data( 'temp' ) ) . '/' . basename( $local_file_path ?: $file_path );
+		$jobid    = $this->download_job_id( $jobid );
 
-        // Download the file.
-        $downloader->handle();
-    }
+		$downloader = new BackWpup_Download_Handler(
+			new BackWPup_Download_File(
+				$filename,
+				static function () use (
+					$filename,
+					$file_path,
+					$jobid,
+					$destination
+				): void {
+					// Setup Destination service and download file.
+					$factory    = new BackWPup_Destination_Downloader_Factory();
+					$downloader = $factory->create(
+						$destination,
+						$jobid,
+						$file_path,
+						$filename
+					);
+					$downloader->download_by_chunks();
 
-    public function file_get_list(string $jobdest): array
-    {
-        return [];
-    }
+					exit();
+				},
+				self::CAPABILITY
+			),
+			'backwpup_action_nonce',
+			self::CAPABILITY,
+			'download_backup_file'
+		);
 
-    abstract public function job_run_archive(BackWPup_Job $job_object): bool;
+		// Download the file.
+		$downloader->handle();
+	}
 
-    public function job_run_sync(BackWPup_Job $job_object): bool
-    {
-        return true;
-    }
+	/**
+	 * Job whose settings the downloader uses to reach the destination.
+	 *
+	 * @param int $jobid The job the backup belongs to.
+	 *
+	 * @return int
+	 */
+	protected function download_job_id( int $jobid ): int {
+		return $jobid;
+	}
 
-    abstract public function can_run(array $job_settings): bool;
+	/**
+	 * Tells whether a file is one of the backups this destination lists for the job.
+	 *
+	 * @param string $jobdest   The job destination identifier, "<jobid>_<destination>".
+	 * @param string $file_path Remote file path, as sent by the download link.
+	 *
+	 * @return bool
+	 */
+	protected function is_job_backup( string $jobdest, string $file_path ): bool {
+		$file_key = $this->backup_key( $file_path );
 
-    /**
-     * Is Backup Archive.
-     *
-     * Checks if given file is a backup archive.
-     */
-    public function is_backup_archive(string $file): bool
-    {
-        $file = trim(basename($file));
-        $filename = '';
+		foreach ( $this->file_get_list( $jobdest ) as $backup ) {
+			if ( isset( $backup['file'] ) && $this->backup_key( (string) $backup['file'] ) === $file_key ) {
+				return true;
+			}
+		}
 
-        foreach (self::EXTENSIONS as $extension) {
-            if (substr($file, (strlen($extension) * -1)) === $extension) {
-                $filename = substr($file, 0, (strlen($extension) * -1));
-            }
-        }
+		return false;
+	}
 
-        return !(!$filename);
-    }
+	/**
+	 * Form of a backup path that two links to the same backup share.
+	 *
+	 * Links pass the path through sanitize_text_field(), and some store it without the leading slash.
+	 *
+	 * @param string $file_path Remote file path.
+	 *
+	 * @return string
+	 */
+	protected function backup_key( string $file_path ): string {
+		return ltrim( trim( sanitize_text_field( $file_path ) ), '/' );
+	}
 
-    /**
-     * Checks if the given archive belongs to the given job.
-     */
-    public function is_backup_owned_by_job(string $file, int $jobid): bool
-    {
-        $info = pathinfo($file);
-        $file = basename($file, '.' . $info['extension']);
+	/**
+	 * Get the list of files for the job.
+	 *
+	 * @param string $jobdest The job destination identifier.
+	 * @return array
+	 */
+	public function file_get_list( string $jobdest ): array {
+		$key  = 'backwpup_' . strtolower( $jobdest );
+		$list = get_site_transient( $key );
 
-        // Try 10-character chunks first for base 32 and most of base 36
-        $data = $this->getDecodedHashAndJobId($file, 10);
+		if ( false === $list ) {
+			// Legacy compatibility (e.g. Glacier history stored in options).
+			$list = get_site_option( $key, [] );
+		}
 
-        // Try 9-character chunks for any left-over base 36
-        if (!$data) {
-            $data = $this->getDecodedHashAndJobId($file, 9);
-        }
+		$files = array_filter( (array) $list );
 
-        return $data && $this->dataContainsCorrectValues($data, $jobid);
-    }
+		// Disable auto downloading for onedrive during restoration. See #1239 on Github.
+		if ( BackWPup::is_pro() && $this->get_service_name() !== 'OneDrive' ) {
+			$file_list = new BackWPup_Pro_Destinations();
 
-    /**
-     * @return array|bool
-     */
-    protected function getDecodedHashAndJobId(string $file, int $numberOfCharacters)
-    {
-        $data = [];
+			return $file_list->file_get_list( $jobdest, $files, $this->get_service_name() );
+		}
 
-        for ($i = strlen($file) - $numberOfCharacters; $i >= 0; --$i) {
-            $data = BackWPup_Option::decode_hash(substr($file, $i, $numberOfCharacters));
-            if ($data) {
-                break;
-            }
-        }
+		return $files;
+	}
 
-        return $data;
-    }
+	/**
+	 * Run the archive job for destination.
+	 *
+	 * @param BackWPup_Job $job_object Job object.
+	 *
+	 * @return bool
+	 */
+	abstract public function job_run_archive( BackWPup_Job $job_object ): bool;
 
-    protected function dataContainsCorrectValues(array $data, int $jobid): bool
-    {
-        if ($data[0] !== BackWPup::get_plugin_data('hash')) {
-            return false;
-        }
+	/**
+	 * Run the sync job for destination.
+	 *
+	 * @param BackWPup_Job $job_object Job object.
+	 *
+	 * @return bool
+	 */
+	public function job_run_sync( BackWPup_Job $job_object ): bool {
+		unset( $job_object );
 
-        return $data[1] === $jobid;
-    }
+		return true;
+	}
+
+	/**
+	 * Check whether destination can run.
+	 *
+	 * @param array $job_settings
+	 * @param bool  $test_connection Job settings.
+	 *
+	 * @return bool
+	 */
+	abstract public function can_run( array $job_settings, bool $test_connection = true ): bool;
+
+	/**
+	 * Is Backup Archive.
+	 *
+	 * Checks if given file is a backup archive.
+	 *
+	 * @param string $file File path.
+	 *
+	 * @return bool
+	 */
+	public function is_backup_archive( string $file ): bool {
+		$filename = trim( basename( $file ) );
+		foreach ( self::EXTENSIONS as $extension ) {
+			if ( substr( $filename, ( strlen( $extension ) * -1 ) ) === $extension ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * Checks if the given archive belongs to the given job.
+	 *
+	 * @param string $file  File path.
+	 * @param int    $jobid Job id.
+	 *
+	 * @return bool
+	 */
+	public function is_backup_owned_by_job( string $file, int $jobid ): bool {
+		if ( ! $this->is_backup_archive( $file ) ) {
+			return false;
+		}
+
+		$file = basename( $file );
+		$file = str_ireplace( self::EXTENSIONS, '', $file );
+
+		// Try 10-character chunks first for base 32 and most of base 36.
+		$data = $this->get_decoded_hash_and_job_id( $file, 10 );
+
+		// Try 9-character chunks for any left-over base 36.
+		if ( ! $data ) {
+			$data = $this->get_decoded_hash_and_job_id( $file, 9 );
+		}
+
+		return $data && $this->data_contains_correct_values( $data, $jobid );
+	}
+
+	/**
+	 * Decode hash and job id from the file name.
+	 *
+	 * @param string $file                 File name.
+	 * @param int    $number_of_characters Number of characters to decode.
+	 *
+	 * @return array|bool
+	 */
+	protected function get_decoded_hash_and_job_id( string $file, int $number_of_characters ) {
+		$data = [];
+
+		for ( $i = strlen( $file ) - $number_of_characters; $i >= 0; --$i ) {
+			$data = BackWPup_Option::decode_hash( substr( $file, $i, $number_of_characters ) );
+			if ( $data ) {
+				break;
+			}
+		}
+
+		return $data;
+	}
+
+	/**
+	 * Check if decoded data matches expected values.
+	 *
+	 * @param array $data  Decoded data.
+	 * @param int   $jobid Job id.
+	 *
+	 * @return bool
+	 */
+	protected function data_contains_correct_values( array $data, int $jobid ): bool {
+		if ( BackWPup::get_plugin_data( 'hash' ) !== $data[0] ) {
+			return false;
+		}
+
+		return $data[1] === $jobid;
+	}
 
 	/**
 	 * Get the storage destinations list.
@@ -257,4 +421,9 @@ abstract class BackWPup_Destinations
 	public function remove_file_history_from_database( array $files, string $destination ): void {
 		do_action( 'backwpup_after_delete_backups', $files, $destination );
 	}
+
+	/**
+	 * Implement this to return the service name for this destination.
+	 */
+	abstract public function get_service_name(): string;
 }

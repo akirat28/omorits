@@ -1,4 +1,205 @@
 == Changelog ==
+= 5.7.10 =
+Release date: December 22, 2026
+
+* Fix: Prevented a job from silently uploading an unencrypted archive after a mid-encryption restart.
+
+= 5.7.9 =
+Release date: November 30, 2026
+
+* Enhancement: Hardened protection of the backup/log folders against direct access and added a filter to move the log folder outside the web root.
+* Security fix: Restricted the email destination's sendmail command to an allow-list of known mail programs.
+* Security fix: Restricted backup downloads to the backups listed for the requesting job.
+* Security fix: Stopped caching the WordPress user authentication cookie in the database.
+* Security fix: Fixed a restore-process vulnerability (CVE-2026-119633).
+
+= 5.7.8 =
+Release date: October 14, 2026
+
+* Enhancement: Added a notice guiding MCP users to install the standalone MCP Adapter plugin, which is no longer bundled with BackWPup.
+* Fix: Fixed an issue where the restore files security warning reappeared after being dismissed.
+
+= 5.7.7 =
+Release date: October 5, 2026
+
+* Security fix: Prevented scheduled backup jobs from being triggered by unauthenticated requests. Credit: Duy Tran.
+* Security fix: Restore working directories now use unpredictable names, and abandoned restore files are automatically cleaned up. Credit: Philipp Doblhofer.
+* Security fix: Fixed a potential path traversal vulnerability when extracting ZIP archives during restore. Credit: Bhaveshkumar Parmar.
+* New feature: Added a secure OAuth sign-in option for connecting AI assistants to BackWPup through MCP.
+* Fix: Fixed an issue where ZIP backups resumed during archive creation could miss files.
+
+= 5.7.6 =
+Release date: September 7, 2026
+
+* Security fix: Restricted access to BackWPup debug information to users with Settings access.
+* Security fix: Restricted license activation and deactivation to users with Settings access.
+* Security fix: Restricted BackWPup redirects to trusted destinations to prevent unsafe off-site redirects.
+* Security fix: Fixed a potential Cross-Site Scripting (XSS) vulnerability in backup download error messages.
+* Fix: Fixed an issue that could cause duplicate entries in Tar/TarGz backups after an interrupted backup was resumed.
+
+= 5.7.5 =
+Release date: July 21, 2026
+
+* Fix: Resolved a Cross-Site Scripting (XSS) vulnerability on the Restore page.
+* Fix: Fixed an incorrect backup aborted notice and a page freeze when using the Backup Now button.
+* Fix: Fixed an issue affecting the "Don't show again" admin notice action.
+
+= 5.7.4 =
+Release date: July 6, 2026
+
+* New feature: Added a security notice that detects stale restore files and allows them to be deleted with one click.
+* Enhancement: Restore working directories are now automatically cleaned up after a successful restore.
+* Fix: Fixed inconsistent file counts in interrupted and resumed ZIP backups.
+* Fix: Resolved a fatal error caused by outdated `.htaccess` rules on Apache 2.4.
+
+= 5.7.3 =
+Release date: June 22, 2026
+
+* Enhancement: Added the backwpup_mcp_server_enabled filter to allow disabling MCP functionality.
+* Fix: MCP backup history now reports correct file sizes across all storage destinations.
+* Fix: Resolved a WooCommerce compatibility issue that could generate log errors.
+* Fix: Resolved PHP 8.1+ compatibility issues affecting MCP operations.
+
+= 5.7.2 =
+Release date: June 8, 2026
+
+* Fix: Resolved PHP namespace conflicts in bundled vendor libraries to prevent fatal errors caused by dependency collisions with other plugins for free versions.
+
+= 5.7.0 =
+Release date: June 8, 2026
+
+* New feature: Added MCP support, allowing AI assistants to manage backups, run jobs, monitor progress, cancel jobs, and access logs.
+
+= 5.6.11 =
+Release date: June 1, 2026
+
+* Fix: Addressed a Block Editor List View issue that caused some block names to appear blank.
+
+= 5.6.10 =
+Release date: May 28, 2026
+
+* Enhancement: Aligned backup history timestamps with WordPress timezone.
+* Enhancement: Improved FTP and SFTP failure clarity in backup logs.
+* Enhancement: Expanded Dropbox error mapping and failure reason coverage.
+* Enhancement: Added backup path visibility in logs.
+* Enhancement: Expanded Google Drive error mapping and failure reason coverage.
+* Enhancement: Added descriptive empty-state text when no backup is available.
+* Enhancement: Expanded OneDrive error mapping and failure reason coverage.
+* Enhancement: Expanded Microsoft Azure Blob Storage failure scenario coverage.
+* Enhancement: Added explicit feedback when authentication credentials are invalid.
+* Enhancement: Improved abort flow behavior and user feedback.
+* Enhancement: Improved overall UI and accessibility consistency across the plugin.
+* Fix: Fixed backup history pagination issues.
+* Fix: Prevented fatal TypeError in WXR export on PHP 8.4 with nullable meta values.
+* Fix: Fixed backup download behavior on mobile devices.
+* Fix: Fixed incomplete cron cleanup when changing or deleting job schedules.
+* Fix: Fixed backup creation flow that could stall on large sites.
+* Fix: Prevented WP Super Cache from being unnecessarily disabled during backup jobs.
+
+= 5.6.9 =
+Release date: April 27, 2026
+
+* Fix: Resolved memory limit errors during some database backups.
+* Fix: Prevented restore page from hanging in certain edge cases during archive processing.
+* Fix: Corrected failed backup status reporting for SugarSync when quota limits are reached.
+* Enhancement: Backup history now includes storage name for failed backups.
+* Enhancement: Improved consistency of backup status in logs and history.
+* Enhancement: "View log" action is now available for successful backups.
+* Enhancement: Improved consistency and alignment of UI elements across the plugin.
+* New feature: Added a filter for backup archive types.
+* Enhancement: Improved visibility and naming of in-product support tools.
+
+= 5.6.8 =
+Release date: April 08, 2026
+
+* Fix: Resolved PHP warnings related to zlib.output_compression after headers were sent.
+* Fix: Resolved TypeError in job tracking and improved error handling.
+* Fix: Resolved issue where custom job names were overwritten when changing data selection.
+* Fix: Resolved incorrect redirect when closing admin dialogs.
+* Fix: Resolved PHP 8.4 deprecation warnings for nullable parameters.
+* Fix: Improved visibility of checkbox borders in Migration Settings dialog.
+* New feature: Added failed backup history tracking.
+* Enhancement: File exclusion list is now ordered alphabetically for easier navigation.
+* Enhancement: Added confirmation warning when deleting multiple backups.
+
+= 5.6.7 =
+Release date: March 25, 2026
+
+* Security fix: Resolved a Local File Inclusion (LFI) vulnerability in the getblock REST endpoint.
+* Fix: Backup limit is now properly respected (“Max backups to retain” setting).
+* Fix: Backup process no longer continues after a job is aborted.
+* Fix: Resolved storage settings panel rendering blank in some cases.
+* Fix: Resolved SugarSync backup download failures and related PHP errors.
+* Fix: Fixed restore database connection error display.
+* Fix: Resolved UI issues during the database restoration step.
+* Fix: Fixed authentication and UI inconsistencies for cloud storage providers (HiDrive, Google Drive, OneDrive).
+* Fix: Resolved fatal error during Free version installation related to license handling.
+* Fix: Removed EasyCron support.
+* New feature: Added SFTP as a storage destination.
+* Enhancement: Improved restoration performance (extraction and file copy process).
+* Enhancement: Improved HiDrive token expiration handling.
+* Enhancement: Improved email validation and sender name parsing for job log emails.
+* Enhancement: Added “Select All” option for database tables.
+* Enhancement: Improved restore page accessibility within the admin menu.
+
+= 5.6.6 =
+Release date: March 05, 2026
+
+* Enhancement: Improved WP Audit plugin validation checks.
+* Fix: Resolved job options saving issues and UI inconsistencies.
+* Fix: Replaced {{%LICENSE_URL%}} in Free version.
+* Fix: Fixed blank backup list after bulk deleting all backups from history.
+* Security fix: Prevented sensitive license values from being stored in plain text.
+* Fix: Gracefully handled disabled putenv() function during backup execution.
+
+= 5.6.5 =
+Release date: February 05, 2026
+
+* New Feature: Introduced support tool chatbot for user assistance.
+
+= 5.6.4 =
+Release date: January 20, 2026
+
+* Fix: Plugin update mechanism not working properly for Pro version since 5.6.2
+
+= 5.6.3 =
+Release date: January 20, 2026
+
+* Fix: Backups stored on Amazon Glacier were not listed correctly.
+* Fix: When restoring multiple backups consecutively, the previously selected backup was restored instead of the intended one.
+* Fix: No error message was shown when an FTP error occurred during backup or restore.
+* Fix: Fatal error occurring on Kinsta-hosted environments.
+* Fix: Re-enabled automatic folder protection to prevent backup directories from being publicly accessible.
+* Enhancement: Cache is now flushed after database restore to ensure restored data is properly reflected.
+* Security: Fixed a security vulnerability (CVE-2025-15041).
+
+= 5.6.2 =
+Release date: January 07, 2026
+
+* Fix: Improved validation for the “Max backups to retain” setting to prevent incorrect values.
+* Pro enhancement: Improved license management and added an in-plugin notification to alert users about license status changes.
+
+= 5.6.2 =
+Release date: January 07, 2026
+
+* Fix: Validation of the “Max backups to retain” field.
+* Enhancement(pro): Improved license management and added a banner to notify users.
+
+= 5.6.1 =
+Release date: December 11, 2025
+
+* Fix: Legacy backup job links stopped working after upgrading from version 5.6.0.
+* Fix: Storage configuration was failing for multiple storage providers (Amazon S3, Amazon Glacier, Azure Storage, Google Cloud Storage, OneDrive, Rackspace).
+* Added: Compatibility for legacy backup job link formats to ensure older jobs continue to work without any changes.
+
+= 5.6.0 =
+Release date: November 25, 2025
+
+* Enhancement: Introduced WP-CLI support for running backups
+* Enhancement: Improved Mixpanel event tracking accuracy
+* Added support for triggering backups via link
+* Fix: Resolved a compatibility issue with Visual Composer
+
 = 5.5.2 =
 Release date: November 03, 2025
 

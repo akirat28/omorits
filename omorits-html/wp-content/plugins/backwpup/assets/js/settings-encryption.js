@@ -9,7 +9,7 @@
   }
 
   function nonce() {
-    return document.querySelector("#backwpupajaxnonce").value;
+    return document.querySelector('input[name="backwpupajaxnonce"]').value;
   }
 
   function waitingMessageVisibilityTo(display) {
@@ -47,14 +47,27 @@
       var onFail;
       var data;
 
-      this.disableSaveSettings();
-
       evt.preventDefault();
       evt.stopPropagation();
 
+      // ponytail: no JS test covers this gate — the repo has no JS test infra for this file
+      // (no tests/js, no *.test.js) to extend yet; add one if that infra ever lands here.
+      if (this.symmetricKeyGenerator.dataset.hasExistingKey === "1") {
+        if (!this.currentSymmetricKeyDownloaded) {
+          alert(settingsEncryptionVariables.mustDownloadSymmetricKey);
+          return;
+        }
+
+        if (!confirm(settingsEncryptionVariables.confirmRegenerateSymmetricKey)) {
+          return;
+        }
+      }
+
+      this.disableSaveSettings();
+
       data = {
         action: "encrypt_key_handler",
-        task: "generateSymmetricKey",
+        task: "generate_symmetric_key",
         _ajax_nonce: nonce(),
       };
 
@@ -70,8 +83,18 @@
           return;
         }
 
-        $(this.symmetricKeyGenerator).hide();
-        $(this.symmetricKeyDownloader).show();
+        // classList, not jQuery .show(): the sidebar template hides the link via the
+        // "hidden" utility class, and jQuery's inline display fallback clobbers its flex
+        // layout classes. Also clear any inline display:none (the classic settings page
+        // hides it that way instead) so either template is left in a visible state.
+        this.symmetricKeyDownloader.classList.remove("hidden");
+        this.symmetricKeyDownloader.style.display = "";
+
+        this.symmetricKeyGenerator.dataset.hasExistingKey = "1";
+        this.symmetricKeyGenerator.innerText =
+          settingsEncryptionVariables.generateNewKeyLabel;
+        // The new key hasn't been downloaded yet: block the next regeneration until it is.
+        this.currentSymmetricKeyDownloaded = false;
 
         this.symmetricKeyField.value = data.key;
         this.symmetricKey.innerText = data.key;
@@ -104,15 +127,23 @@
       var onDone;
       var onFail;
 
-      this.disableSaveSettings();
-
       evt.preventDefault();
+
+      if (
+        this.asymmetricPublicKeyField.value &&
+        !confirm(settingsEncryptionVariables.confirmRegenerateAsymmetricKey)
+      ) {
+        evt.stopPropagation();
+        return;
+      }
+
+      this.disableSaveSettings();
 
       waitingMessageVisibilityTo("block");
 
       data = {
         action: "encrypt_key_handler",
-        task: "generateAsymmetricKeyPair",
+        task: "generate_asymmetric_key_pair",
         _ajax_nonce: nonce(),
       };
       onDone = function (response) {
@@ -220,7 +251,7 @@
 
       data = {
         action: "encrypt_key_handler",
-        task: "validateAsymmetricKeyPair",
+        task: "validate_asymmetric_key_pair",
         publickey: this.asymmetricPublicKeyField.value,
         privatekey: this.asymmetricPrivateKeyField.value,
         _ajax_nonce: nonce(),
@@ -409,6 +440,9 @@
         "#asymmetric_keys_selector"
       );
       this.keyHasBeenDownloaded = true;
+      // An existing key must be re-downloaded this session before it can be regenerated.
+      this.currentSymmetricKeyDownloaded =
+        this.symmetricKeyGenerator.dataset.hasExistingKey !== "1";
 
       this.asymmetricValidateModal = document.querySelector(
         "#asymmetric_key_pair_validate"
@@ -444,7 +478,10 @@
 
       this.symmetricKeyDownloader.addEventListener(
         "click",
-        this.enableSaveSettings
+        function () {
+          this.enableSaveSettings();
+          this.currentSymmetricKeyDownloaded = true;
+        }.bind(this)
       );
       this.privateKeyDownloader.addEventListener(
         "click",

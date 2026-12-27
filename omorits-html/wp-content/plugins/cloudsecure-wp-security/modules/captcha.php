@@ -22,6 +22,7 @@ class CloudSecureWP_CAPTCHA extends CloudSecureWP_Common {
 	private $config;
 	private $captcha;
 	private $allowed_html;
+	private $comment_captcha_displayed = false;
 
 	function __construct( array $info, CloudSecureWP_Config $config ) {
 		parent::__construct( $info );
@@ -193,6 +194,10 @@ class CloudSecureWP_CAPTCHA extends CloudSecureWP_Common {
 	 * @return string
 	 */
 	public function check_gd(): string {
+		if ( ! function_exists( 'gd_info' ) ) {
+			return 'GDライブラリを利用できません';
+		}
+
 		$gd = gd_info();
 
 		if ( empty( $gd ) ) {
@@ -213,10 +218,27 @@ class CloudSecureWP_CAPTCHA extends CloudSecureWP_Common {
 	 */
 	public function check_captcha_save_dir(): string {
 		if ( ! $this->captcha->make_tmp_dir() ) {
-			return '画像認証画像保存ディレクトリを作成できません: ' . $this->captcha->tmp_dir;
+			return '画像認証画像保存ディレクトリを作成できません: ' . $this->get_display_path( $this->captcha->tmp_dir );
 		}
 
 		return '';
+	}
+
+	/**
+	 * 表示用パス取得（サーバーの絶対パスを表示しない）
+	 *
+	 * @param string $path
+	 * @return string
+	 */
+	private function get_display_path( string $path ): string {
+		$path    = wp_normalize_path( $path );
+		$abspath = wp_normalize_path( ABSPATH );
+
+		if ( 0 === strpos( $path, $abspath ) ) {
+			return str_replace( $abspath, '', $path );
+		}
+
+		return wp_basename( dirname( $path ) ) . '/' . wp_basename( $path );
 	}
 
 	/**
@@ -246,8 +268,12 @@ class CloudSecureWP_CAPTCHA extends CloudSecureWP_Common {
 	 * @return string
 	 */
 	function create_captcha(): string {
-		$word   = $this->captcha->generate_random_word();
-		$prefix = mt_rand();
+		$word = $this->captcha->generate_random_word();
+		try {
+			$prefix = random_int( 0, PHP_INT_MAX );
+		} catch ( Exception $e ) {
+			$prefix = wp_rand( 0, PHP_INT_MAX );
+		}
 		$this->captcha->generate_image( $prefix, $word );
 
 		$captcha  = '<p class="cloudsecure-wp-captcha-block">' . "\n";
@@ -276,9 +302,9 @@ class CloudSecureWP_CAPTCHA extends CloudSecureWP_Common {
 	 *
 	 * @return bool
 	 */
-	public function check_captcha(): bool {
-		if ( ! empty( $_POST ) && check_admin_referer( $this->get_feature_key() . '_csrf', 'cloudsecurewp_captcha_wpnonce' ) ) {
-			return $this->captcha->check( sanitize_text_field( $_POST[ self::PREFIX_FORM_NAME ] ?? '' ), sanitize_text_field( $_POST[ self::CAPTCHA_FORM_NAME ] ?? '' ) );
+	public function check_captcha( bool $remove_on_failure = true ): bool {
+		if ( ! empty( $_POST ) && wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['cloudsecurewp_captcha_wpnonce'] ?? '' ) ), $this->get_feature_key() . '_csrf' ) ) {
+			return $this->captcha->check( sanitize_text_field( $_POST[ self::PREFIX_FORM_NAME ] ?? '' ), sanitize_text_field( $_POST[ self::CAPTCHA_FORM_NAME ] ?? '' ), $remove_on_failure );
 		}
 
 		return false;
@@ -322,6 +348,7 @@ class CloudSecureWP_CAPTCHA extends CloudSecureWP_Common {
 	 */
 	public function comment_form_default_fields() {
 		echo wp_kses( $this->create_captcha(), $this->allowed_html );
+		$this->comment_captcha_displayed = true;
 	}
 
 	/**
@@ -345,12 +372,12 @@ class CloudSecureWP_CAPTCHA extends CloudSecureWP_Common {
 	/**
 	 * パスワードリセットフォーム画像認証チェック
 	 */
-	public function allow_password_reset( $allow_reset, $user_id ) {
+	public function lostpassword_post() {
 		if ( $this->check_captcha() ) {
-			return $allow_reset;
+			return;
 		}
 
-		return $this->get_captcha_error();
+		add_filter( 'allow_password_reset', array( $this, 'get_captcha_error' ) );
 	}
 
 	/**
@@ -366,6 +393,29 @@ class CloudSecureWP_CAPTCHA extends CloudSecureWP_Common {
 	public function register_post( $username, $email, $errors ) {
 		if ( ! $this->check_captcha() ) {
 			$errors->add( self::CAPTCHA_FORM_NAME, self::CAPTCHA_ERROR_MESSAGE );
+		}
+	}
+
+	/**
+	 * コメントフォーム：ブラウザの「戻る」操作時に画像認証を更新するスクリプト出力
+	 * Bfcache からの復元（event.persisted）または back_forward ナビゲーションを検知してリロードする。
+	 */
+	public function comment_captcha_reload_script(): void {
+		if ( $this->comment_captcha_displayed ) {
+			?>
+			<script>
+			window.addEventListener('pageshow', function(event) {
+				var isBackForward = false;
+				if (window.performance && typeof performance.getEntriesByType === 'function') {
+					var perfEntries = performance.getEntriesByType('navigation');
+					isBackForward = perfEntries.length > 0 && perfEntries[0].type === 'back_forward';
+				}
+				if (event.persisted || isBackForward) {
+					window.location.reload();
+				}
+			});
+			</script>
+			<?php
 		}
 	}
 }

@@ -4,9 +4,17 @@ declare(strict_types=1);
 use BackWPup\Utils\BackWPupHelpers;
 use WPMedia\BackWPup\StorageProviders\Rackspace\RackspaceProvider as Rackspace;
 
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
 
 class BackWPup_Destination_RSC extends BackWPup_Destinations {
-
+	/**
+	 * Service name
+	 *
+	 * @var string
+	 */
+	private const SERVICE_NAME = 'RSC';
 
 	/**
 	 * Rackspace US
@@ -42,7 +50,7 @@ class BackWPup_Destination_RSC extends BackWPup_Destinations {
 	/**
 	 * Get Auth url by region code.
 	 *
-	 * @param string $region Region code
+	 * @param string $region Region code.
 	 */
 	public function get_auth_url_by_region( string $region ): string {
 		$region = strtoupper( $region );
@@ -101,7 +109,7 @@ class BackWPup_Destination_RSC extends BackWPup_Destinations {
 			BackWPup_Option::update( $id, 'rsccontainer', isset( $_POST['rsccontainer'] ) ? sanitize_text_field( $_POST['rsccontainer'] ) : '' );
 			BackWPup_Option::update( $id, 'rscregion', ! empty( $_POST['rscregion'] ) ? sanitize_text_field( $_POST['rscregion'] ) : 'DFW' );
 			BackWPup_Option::update( $id, 'rscdir', $_POST['rscdir'] );
-			BackWPup_Option::update( $id, 'rscmaxbackups', ! empty( $_POST['rscmaxbackups'] ) ? absint( $_POST['rscmaxbackups'] ) : 0 );
+			BackWPup_Option::update( $id, 'rscmaxbackups', isset( $_POST['rscmaxbackups'] ) && is_numeric( $_POST['rscmaxbackups'] ) ? absint( $_POST['rscmaxbackups'] ) : $this->option_defaults()['rscmaxbackups'] );
 			BackWPup_Option::update( $id, 'rscsyncnodelete', ! empty( $_POST['rscsyncnodelete'] ) );
 			if ( ! empty( $newrsccontainer ) ) {
 				BackWPup_Option::update( $id, 'rsccontainer', $newrsccontainer );
@@ -155,16 +163,6 @@ class BackWPup_Destination_RSC extends BackWPup_Destinations {
 	}
 
 	/**
-	 * {@inheritdoc}
-	 */
-	public function file_get_list(string $jobdest): array
-	{
-		$list = (array) get_site_transient('backwpup_' . strtolower($jobdest));
-
-		return array_filter($list);
-	}
-
-	/**
 	 * Get Rackspace client.
 	 *
 	 * @param array $data Rackspace data.
@@ -208,7 +206,7 @@ class BackWPup_Destination_RSC extends BackWPup_Destinations {
 			if ( ! $upload ) {
 				$job_object->log( __( 'Cannot transfer backup to Rackspace cloud.', 'backwpup' ), E_USER_ERROR );
 				return false;
-		    }
+			}
 
 			$modified_backup_name = $job_object->job['rscdir'] . $job_object->backup_file;
 			$job_object->log( __( 'Backup File transferred to RSC://', 'backwpup' ) . $job_object->job['rsccontainer'] . '/' . $modified_backup_name, E_USER_NOTICE );
@@ -222,14 +220,21 @@ class BackWPup_Destination_RSC extends BackWPup_Destinations {
 				);
 			}
 		} catch ( Exception $e ) {
-			// translators: %s: Error message.
-			$job_object->log( E_USER_ERROR, sprintf( __( 'Rackspace Cloud API: %s', 'backwpup' ), $e->getMessage() ), $e->getFile(), $e->getLine() );
+			$context = $this->error_context( $e->getMessage() );
+			$job_object->log(
+				/* translators: %s: Error message. */
+				sprintf( __( 'Rackspace Cloud API: %s', 'backwpup' ), $e->getMessage() ),
+				E_USER_ERROR,
+				$e->getFile(),
+				$e->getLine(),
+				$context
+			);
 
-		    return false;
-	    }
+			return false;
+		}
 
-        return true;
-    }
+		return true;
+	}
 
 	/**
 	 * Handle cleanup, deletion after backup is uploaded to cloud storage.
@@ -279,10 +284,11 @@ class BackWPup_Destination_RSC extends BackWPup_Destinations {
 					$numdeltefiles = 0;
 					$deleted_files = [];
 
-				    while ($file = array_shift($backupfilelist)) {
-					    if (count($backupfilelist) < $job_object->job['rscmaxbackups']) {
-						    break;
-					    }
+					while ( ! empty( $backupfilelist ) ) {
+						$file = array_shift( $backupfilelist );
+						if ( count( $backupfilelist ) < $job_object->job['rscmaxbackups'] ) {
+							break;
+						}
 
 						foreach ( $files as $key => $filedata ) {
 							if ( $filedata['file'] === $file['name'] ) {
@@ -314,37 +320,57 @@ class BackWPup_Destination_RSC extends BackWPup_Destinations {
 			}
 			set_site_transient( 'backwpup_' . $job_object->job['jobid'] . '_rsc', $files, YEAR_IN_SECONDS );
 		} catch ( Exception $e ) {
-			// translators: %s: Error message.
-			$job_object->log( E_USER_ERROR, sprintf( __( 'Rackspace Cloud API: %s', 'backwpup' ), $e->getMessage() ), $e->getFile(), $e->getLine() );
+			$context = $this->error_context( $e->getMessage() );
+			$job_object->log(
+				/* translators: %s: Error message. */
+				sprintf( __( 'Rackspace Cloud API: %s', 'backwpup' ), $e->getMessage() ),
+				E_USER_ERROR,
+				$e->getFile(),
+				$e->getLine(),
+				$context
+			);
 
-		    return false;
-	    }
+			return false;
+		}
 
-        return true;
-    }
+		return true;
+	}
 
-	public function job_run_archive(BackWPup_Job $job_object): bool
-	{
+	/**
+	 * Upload the backup archive to Rackspace.
+	 *
+	 * @param BackWPup_Job $job_object Job object.
+	 *
+	 * @return bool True on success, false on failure.
+	 */
+	public function job_run_archive( BackWPup_Job $job_object ): bool {
 		$job_object->substeps_todo = 2 + $job_object->backup_filesize;
 		$job_object->substeps_done = 0;
-		$job_object->log(sprintf(__('%d. Trying to send backup file to Rackspace cloud &hellip;', 'backwpup'), $job_object->steps_data[$job_object->step_working]['STEP_TRY']), E_USER_NOTICE);
+		$job_object->log(
+			sprintf(
+				/* translators: %d: attempt number. */
+				__( '%d. Trying to send backup file to Rackspace cloud &hellip;', 'backwpup' ),
+				$job_object->steps_data[ $job_object->step_working ]['STEP_TRY']
+			),
+			E_USER_NOTICE
+		);
 
 		$storage_provider = $this->get_rackspace_client(
 			[
 				'region'         => $job_object->job['rscregion'],
 				'username'       => $job_object->job['rscusername'],
-				'api_key'        => $job_object->job['rscapikey'] ,
+				'api_key'        => $job_object->job['rscapikey'],
 				'container_name' => $job_object->job['rsccontainer'],
 			]
-			);
+		);
 
 		if ( ! $this->upload_backup( $job_object, $storage_provider ) ) {
 			return false;
-        }
+		}
 
 		if ( ! $this->cleanup_after_backup_upload( $job_object, $storage_provider ) ) {
 			return false;
-        }
+		}
 
 		++$job_object->substeps_done;
 
@@ -352,23 +378,29 @@ class BackWPup_Destination_RSC extends BackWPup_Destinations {
 	}
 
 	/**
-	 * @param array $job_settings array
+	 * Determines whether the destination can run with the provided settings.
+	 *
+	 * @param array $job_settings
+	 * @param bool  $test_connection Job settings.
 	 */
-	public function can_run(array $job_settings): bool
-	{
-		if (empty($job_settings['rscusername'])) {
+	public function can_run( array $job_settings, bool $test_connection = true ): bool {
+		if ( empty( $job_settings['rscusername'] ) ) {
 			return false;
 		}
 
-		if (empty($job_settings['rscapikey'])) {
+		if ( empty( $job_settings['rscapikey'] ) ) {
 			return false;
 		}
 
-		return !(empty($job_settings['rsccontainer']));
+		return ! ( empty( $job_settings['rsccontainer'] ) );
 	}
 
-	public function edit_inline_js(): void
-	{
+	/**
+	 * Outputs inline JS for the Rackspace container selector.
+	 *
+	 * @return void
+	 */
+	public function edit_inline_js(): void {
 		?>
 		<script type="text/javascript">
 			jQuery(document).ready(function ($) {
@@ -379,7 +411,7 @@ class BackWPup_Destination_RSC extends BackWPup_Destinations {
 						rscapikey: $('#rscapikey').val(),
 						rscregion: $('#rscregion').val(),
 						rscselected: $('#rsccontainer').val(),
-						_ajax_nonce: $('#backwpupajaxnonce').val()
+						_ajax_nonce: $('input[name="backwpupajaxnonce"]').val()
 					};
 					$.post(ajaxurl, data, function (response) {
 						$('#rscbucketContainer').html(response);
@@ -409,18 +441,21 @@ class BackWPup_Destination_RSC extends BackWPup_Destinations {
 	 */
 	public function edit_ajax( array $args = [] ): void {
 		$error = '';
-		$ajax = false;
+		$ajax  = false;
 
-		if (isset($_POST['rscusername']) || isset($_POST['rscapikey'])) {
-			if (!current_user_can('backwpup_jobs_edit')) {
-				wp_die(-1);
+		if ( isset( $_POST['rscusername'] ) || isset( $_POST['rscapikey'] ) ) {
+			if ( ! current_user_can( 'backwpup_jobs_edit' ) ) {
+				wp_die( -1 );
 			}
-			check_ajax_referer('backwpup_ajax_nonce');
-			$args['rscusername'] = sanitize_text_field($_POST['rscusername']);
-			$args['rscapikey'] = sanitize_text_field($_POST['rscapikey']);
-			$args['rscselected'] = sanitize_text_field($_POST['rscselected']);
-			$args['rscregion'] = sanitize_text_field($_POST['rscregion']);
-			$ajax = true;
+			check_ajax_referer( 'backwpup_ajax_nonce' );
+
+			$post = wp_unslash( $_POST );
+
+			$args['rscusername'] = isset( $post['rscusername'] ) ? sanitize_text_field( $post['rscusername'] ) : '';
+			$args['rscapikey']   = isset( $post['rscapikey'] ) ? sanitize_text_field( $post['rscapikey'] ) : '';
+			$args['rscselected'] = isset( $post['rscselected'] ) ? sanitize_text_field( $post['rscselected'] ) : '';
+			$args['rscregion']   = isset( $post['rscregion'] ) ? sanitize_text_field( $post['rscregion'] ) : '';
+			$ajax                = true;
 		}
 		echo '<span id="rsccontainererror" class="bwu-message-error">';
 
@@ -441,20 +476,20 @@ class BackWPup_Destination_RSC extends BackWPup_Destinations {
 					foreach ( $containers as $container ) {
 						$container_list[] = $container['name'];
 					}
-                }
-			} catch (Exception $e) {
+				}
+			} catch ( Exception $e ) {
 				$error = $e->getMessage();
 			}
 		}
 
-		if (empty($args['rscusername'])) {
-			_e('Missing username!', 'backwpup');
-		} elseif (empty($args['rscapikey'])) {
-			_e('Missing API Key!', 'backwpup');
-		} elseif (!empty($error)) {
-			echo esc_html($error);
-		} elseif (empty($container_list)) {
-			_e('A container could not be found!', 'backwpup');
+		if ( empty( $args['rscusername'] ) ) {
+			esc_html_e( 'Missing username!', 'backwpup' );
+		} elseif ( empty( $args['rscapikey'] ) ) {
+			esc_html_e( 'Missing API Key!', 'backwpup' );
+		} elseif ( ! empty( $error ) ) {
+			echo esc_html( $error );
+		} elseif ( empty( $container_list ) ) {
+			esc_html_e( 'A container could not be found!', 'backwpup' );
 		}
 		echo '</span>';
 
@@ -476,5 +511,48 @@ class BackWPup_Destination_RSC extends BackWPup_Destinations {
 		if ( $ajax ) {
 			wp_die();
 		}
+	}
+
+	/**
+	 * Get service name
+	 */
+	public function get_service_name(): string {
+		return self::SERVICE_NAME;
+	}
+
+	/**
+	 * Build error context for Rackspace errors.
+	 *
+	 * @param string $message Error message.
+	 * @return array
+	 */
+	private function error_context( string $message ): array {
+		$normalized = strtolower( $message );
+
+		if (
+			false !== strpos( $normalized, 'authentication' )
+			|| false !== strpos( $normalized, 'unauthorized' )
+			|| false !== strpos( $normalized, 'forbidden' )
+		) {
+			return [
+				'reason_code'   => \WPMedia\BackWPup\Backup\ReasonCode::REASON_INCORRECT_LOGIN,
+				'destination'   => 'RSC',
+				'provider_code' => 'auth_failed',
+			];
+		}
+
+		if (
+			false !== strpos( $normalized, 'quota' )
+			|| false !== strpos( $normalized, 'insufficient' )
+			|| false !== strpos( $normalized, 'not enough' )
+		) {
+			return [
+				'reason_code'   => \WPMedia\BackWPup\Backup\ReasonCode::REASON_NOT_ENOUGH_STORAGE,
+				'destination'   => 'RSC',
+				'provider_code' => 'quota_exceeded',
+			];
+		}
+
+		return [];
 	}
 }

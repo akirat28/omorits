@@ -25,7 +25,7 @@ class CloudSecureWP_Admin_Rename_Login_Page extends CloudSecureWP_Admin_Common {
 		$is_renamed = sanitize_text_field( $_GET['renamed'] ?? '' );
 		if ( 't' === $is_renamed ) {
 			$this->messages[]           = 'ログインURL変更機能が有効になりました。';
-			$this->important_messages[] = '<a href="' . site_url() . '/' . $this->datas['rename_login_page_name'] . '" target="__blank">新しいログインページURL</a>をブックマークしてください';
+			$this->important_messages[] = '<a href="' . esc_url( site_url() . '/' . $this->datas['rename_login_page_name'] ) . '" target="__blank">新しいログインページURL</a>をブックマークしてください';
 
 		} elseif ( 'f' === $is_renamed ) {
 			$this->messages[] = 'ログインURL変更機能が無効になりました。';
@@ -123,9 +123,8 @@ class CloudSecureWP_Admin_Rename_Login_Page extends CloudSecureWP_Admin_Common {
 			<h1 class="title-block-title">ログインURL変更</h1>
 		</div>
 		<div class="title-bottom-text">
-			ログインURL（wp-login.php）を変更します。<br />
-			半角英小文字、半角数字、ハイフン、アンダースコアのいずれかを使用し、4文字以上12文字以下でお好みの名前（文字列）に設定できます。<br />
-			<strong>※この機能を使用するには「mod_rewrite」がサーバーにロードされている必要があります。</strong>
+			標準のログインURL（wp-login.php）を、任意のログインURLに変更し、機械的なログイン攻撃のリスクを低減します。<br />
+			※本機能を利用するには「mod_rewrite」が有効になっている必要があります。
 		</div>
 		<?php
 	}
@@ -150,7 +149,7 @@ class CloudSecureWP_Admin_Rename_Login_Page extends CloudSecureWP_Admin_Common {
 							<div class="flex">
 								<span class="before-input"><?php echo esc_url( site_url() ); ?>/</span><input type="text" class="rename-login-page-name-input" name="rename_login_page_name" id="rename_login_page_name" value="<?php echo esc_attr( sanitize_text_field( $this->datas['rename_login_page_name'] ) ); ?>" minlength="4" maxlength="12" />
 							</div>
-							<p class="pale-text">半角英小文字、半角数字、ハイフン、アンダースコアのいずれかを使用し、4文字以上12文字以下で入力してください。</p>
+							<p class="pale-text mt-12">半角英小文字、半角数字、ハイフン、アンダースコアのいずれかを使用し、4文字以上12文字以下で入力してください。</p>
 						</div>
 					</div>
 					<div class="box-row flex-start">

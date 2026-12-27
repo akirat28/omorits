@@ -1,18 +1,19 @@
 let requestWPApi, loadBackupsListingAndPagination, getUrlParameter, backwpupDisplaySettingsToast;
+
+async function postToWP(data) {
+  return await fetch(ajaxurl, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "Cache-Control": "no-cache",
+    },
+    keepalive: true,
+    body: new URLSearchParams(data),
+  }).then((response) => response.json());
+}
+
 jQuery(document).ready(function ($) {
   const $document = $(document); // Cache document lookup
-
-  // Helpers
-  async function postToWP(data) {
-    return await fetch(ajaxurl, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/x-www-form-urlencoded",
-        "Cache-Control": "no-cache",
-      },
-      body: new URLSearchParams(data),
-    }).then((response) => response.json());
-  }
 
   /**
    * Request the WP Rest API.
@@ -21,7 +22,7 @@ jQuery(document).ready(function ($) {
    * @param function callback
    * @param string method (default: 'GET')
    */
-  requestWPApi = function requestWPApi(route, data, callback, method = 'GET', error_callback = null) {
+  requestWPApi = function requestWPApi(route, data, callback, method = 'GET', error_callback = null, timeout = 0) {
 	  const $trigger = $(document.activeElement);
 	  const $overlayTemplate = $('#backwpup-loading-overlay-template').children().first();
 	  const $jobCard = $trigger.closest('.backwpup-job-card');
@@ -40,9 +41,11 @@ jQuery(document).ready(function ($) {
 		  url: route,
 		  beforeSend: function(xhr) {
 			  xhr.setRequestHeader('X-WP-Nonce', backwpupApi.nonce);
+        xhr.setRequestHeader('Cache-Control', 'no-cache');
 		  },
 		  method: method,
 		  data: data,
+		  timeout: timeout,
 		  success: function(response) {
 			  $overlay?.remove();
 			  $trigger.prop('disabled', false);
@@ -112,16 +115,15 @@ jQuery(document).ready(function ($) {
                 },
             },
             function(response) {
-                const toast = jQuery('<div class="transform translate-y-2 transition-all duration-300"></div>').html(response);
-                $('#bwp-settings-toast').html('');
-                $('#bwp-settings-toast').append(toast);
+                const toast = jQuery('<div class="transform translate-y-2 transition-all mb-2"></div>').html(response);
+                 $('#bwp-settings-toast').append(toast);
                 // Animate in
                 setTimeout(() => {
                     toast.addClass('opacity-100 translate-y-0');
                 }, 10);
 
                 // Auto-remove after duration
-                if (duration !== -1 || type !== 'success') {
+                if (duration !== -1) {
                     setTimeout(() => {
                         toast.removeClass('opacity-100 translate-y-0').addClass('opacity-0 translate-y-2');
                         setTimeout(() => {
@@ -136,6 +138,25 @@ jQuery(document).ready(function ($) {
             }
         );
     }
+
+  function getBackWPupMessages() {
+    requestWPApi(backwpupApi.messages, null, function(response) {
+
+      if (response['error'] && response['error'].length) {
+        response['error'].forEach(function(error) {
+          backwpupDisplaySettingsToast('danger', error, -1 );
+        });
+      }
+
+      if (response['updated'] && response['updated'].length) {
+        response['updated'].forEach(function(updated) {
+          backwpupDisplaySettingsToast('success', updated );
+        });
+      }
+    });
+  }
+
+  getBackWPupMessages();
 
   // Function to be sure the value on this class is an integer.
   $(".js-backwpup-intonly").on('keydown', function(event) {
@@ -229,6 +250,22 @@ jQuery(document).ready(function ($) {
     )
   }
 
+  //Refresh the HiDrive authentification block.
+  window.hidrive_refresh_authentification = function(job_id) {
+    requestWPApi(
+      backwpupApi.cloud_is_authenticated,
+      {
+        'job_id' : job_id,
+        'cloud_name': 'hidrive',
+      },
+      function(response) {
+        $('#hidrive_authenticate_infos').html(response);
+        initHidriveEvents();
+      },
+      "GET"
+    )
+  }
+
   /**
    * Updates the license by sending a request to the WordPress API.
    *
@@ -266,19 +303,19 @@ jQuery(document).ready(function ($) {
             'block_type': 'component',
             'block_data': {
               'type': 'info',
-              'font': 'xs',
+              'font': 'medium',
               'content': response.message
             },
           },
-          function(response) {
-            $('#backwpup_message').html(response);
+          function(messageHtml) {
+            $('#backwpup_message').html(messageHtml);
+            backwpup_license_refresh(next_block, messageHtml);
           },
           'POST',
           function(request, error) {
             console.log(request.responseJSON.error);
           }
         );
-        backwpup_license_refresh(next_block);
       },
       'POST',
       function(request, error) {
@@ -289,7 +326,7 @@ jQuery(document).ready(function ($) {
             'block_type': 'component',
             'block_data': {
               'type': 'alert',
-              'font': 'xs',
+              'font': 'medium',
               'content': request.responseJSON.error
             },
           },
@@ -316,7 +353,7 @@ jQuery(document).ready(function ($) {
    * @function
    * @param {string} activated - The activation status, either 'activate' or 'deactivate'.
   */
-  window.backwpup_license_refresh = function(activated) {
+  window.backwpup_license_refresh = function(activated, messageHtml) {
     let block_name = 'sidebar/license-parts/'+activated;
     requestWPApi(
       backwpupApi.getblock,
@@ -326,6 +363,9 @@ jQuery(document).ready(function ($) {
       },
       function(response) {
         $('#backwpup_license').html(response);
+        if (messageHtml) {
+          $('#backwpup_message').html(messageHtml);
+        }
         $('.js-backwpup-license_update').on('click', update_license);
       },
       'POST'
@@ -363,7 +403,8 @@ jQuery(document).ready(function ($) {
             break;
           case 'SUGARSYNC':
             initSugarSyncEvents();
-            $('.js-backwpup-test-' + storage + '-storage').on('click', window['test_' + storage + '_storage']);
+            refreshSugarSyncRootFolders(job_id);
+            $('.js-backwpup-test-SUGARSYNC-storage').on('click', window['test_SUGARSYNC_storage']);
             break;
           case 'GDRIVE':
             initGdriveEvents();
@@ -371,6 +412,11 @@ jQuery(document).ready(function ($) {
             break;
           case 'HIDRIVE':
             initHidriveEvents();
+            $('.js-backwpup-test-HIDRIVE-storage').on('click', window['test_HIDRIVE_storage']);
+            break;
+          case 'FTP':
+            initFTPEvents();
+            $('.js-backwpup-test-FTP-storage').on('click', window['test_FTP_storage']);
             break;
           case 'ONEDRIVE':
             initOnedriveEvents();
@@ -394,6 +440,18 @@ jQuery(document).ready(function ($) {
   // Sidebar & Modal
   const $modal = $("#backwpup-modal");
   const $sidebar = $("#backwpup-sidebar");
+  const $modalContainer = $modal.find("> div").first();
+  const defaultModalClass = $modalContainer.attr("class") || "";
+  const defaultModalStyle = $modalContainer.attr("style") || "";
+
+  function resetModalContainer() {
+    $modalContainer.attr("class", defaultModalClass);
+    if (defaultModalStyle) {
+      $modalContainer.attr("style", defaultModalStyle);
+    } else {
+      $modalContainer.removeAttr("style");
+    }
+  }
 
   function openSidebar(panel) {
     // Fill infos
@@ -526,21 +584,34 @@ jQuery(document).ready(function ($) {
 		let that = $(event.currentTarget);
 		let panel = that.data("content"); // Get the panel to open
 		let job_id = that.data("job-id");
+		let backup_id = that.data("backup-id");
+    let modal_style = that.data("modal-style");
+    let modal_class = that.data("modal-class");
 		let target = $modal.find("#sidebar-" + panel);
+		let block_data = {
+			'job_id': job_id,
+		};
+
+		if (backup_id) {
+			block_data.backup_id = backup_id;
+		}
+
+		const $spinnerSvg = $('#backwpup-loading-overlay-template').find('svg').clone().addClass('animate-spin');
+		if ($spinnerSvg.length) {
+			target.html($('<div class="flex justify-center items-center py-12"></div>').append($spinnerSvg));
+		}
+		openModal(panel, { modalStyle: modal_style, modalClass: modal_class });
 
 		requestWPApi(
 			backwpupApi.getblock,
 			{
 				'block_name': that.data("block-name"),
 				'block_type': that.data("block-type"),
-				'block_data': {
-					'job_id': job_id,
-				},
+				'block_data': block_data,
 			},
 			function(response) {
 				// Fill infos
 				target.html(response);
-				openModal(panel);
 				$(".js-backwpup-close-modal").on('click', closeModal);
 			},
 			'POST',
@@ -556,6 +627,11 @@ jQuery(document).ready(function ($) {
 		let target = $modal.find("#sidebar-" + panel);
 		let block_name = 'modal/'+ panel;
 		let block_type = 'children';
+
+		const $spinnerSvg = $('#backwpup-loading-overlay-template').find('svg').clone().addClass('animate-spin');
+		if ($spinnerSvg.length) {
+			target.html($('<div class="flex justify-center items-center py-12"></div>').append($spinnerSvg));
+		}
 
 		requestWPApi(
 			backwpupApi.getblock,
@@ -602,10 +678,19 @@ jQuery(document).ready(function ($) {
   });
 
   function openModal(panel, dataset={}) {
+    resetModalContainer();
+    if (dataset.modalClass) {
+      $modalContainer.addClass(dataset.modalClass);
+    }
+    if (dataset.modalStyle) {
+      const mergedStyle = defaultModalStyle ? defaultModalStyle + ";" + dataset.modalStyle : dataset.modalStyle;
+      $modalContainer.attr("style", mergedStyle);
+    }
     // Fill informations
     $modal.find("article").hide();
     let thePanel = $modal.find("#sidebar-" + panel);
     thePanel.show();
+    thePanel.find(".js-backwpup-bulk-delete-backups").prop("disabled", false);
     if (dataset.url) {
       thePanel.find(".js-backwpup-open-url").attr("data-href", dataset.url);
     }
@@ -615,6 +700,7 @@ jQuery(document).ready(function ($) {
   }
 
   function closeModal() {
+    resetModalContainer();
     $("body").removeClass("overflow-hidden");
     $modal.addClass("hidden").removeClass("flex");
   }
@@ -705,7 +791,6 @@ jQuery(document).ready(function ($) {
         backwpupApi.delete_auth_cloud,
         data,
         function (response) {
-          refresh_storage_destinations(job_id, 'SUGARSYNC', false);
           $('#sugarsynclogin').html(response);
           refreshSugarSyncRootFolders(job_id);
           initSugarSyncEvents();
@@ -738,13 +823,13 @@ jQuery(document).ready(function ($) {
         backwpupApi.save_site_option,
         data,
         function (response) {
-          $('#gdrive_authenticate_infos').html(response.message);
+          $('#gdrive_authenticate_infos').removeClass('text-danger').addClass('text-secondary-base').html(response.message);
           // Remove the 'open' attribute
           details.removeAttr('open');
         },
         "POST",
         function (request, error) {
-          $('#gdrive_authenticate_infos').html("Error");
+          $('#gdrive_authenticate_infos').removeClass('text-secondary-base').addClass('text-danger').html(request.responseJSON?.error ?? "Error");
         }
       )
     });
@@ -852,6 +937,27 @@ jQuery(document).ready(function ($) {
 
   $document.on('click', '.js-backwpup-close-modal', closeModal);
 
+  $document.on('click', '.js-backwpup-delete-failed-backup', function() {
+	  const backupId = $(this).data("backup-id");
+	  if (!backupId) {
+		  return;
+	  }
+
+	  requestWPApi(
+		  backwpupApi.backups_bulk_actions,
+		  { action: 'delete', backups: [ { dataset: { backup_id: backupId } } ] },
+		  function() {
+			  closeModal();
+			  const currentPage = parseInt(getUrlParameter('page_num', 1), 10) || 1;
+			  const $backupsTable = $("#backwpup-backup-history");
+			  const remainingRows = $backupsTable.find("tbody tr").length;
+			  const nextPage = (remainingRows <= 1 && currentPage > 1) ? currentPage - 1 : currentPage;
+			  loadBackupsListingAndPagination(nextPage);
+		  },
+		  'POST'
+	  );
+  });
+
   // Filter table list
   $document.on('keyup', '.js-backwpup-filter-tables', function () {
     const filter = $(this).val().toLowerCase();
@@ -874,14 +980,55 @@ jQuery(document).ready(function ($) {
       $(".js-backwpup-tables-list label").show();
     });
 
+  function updateSelectAllTablesState($scope) {
+    const $tablesList = $scope.find(".js-backwpup-tables-list input[type='checkbox']");
+    const $selectAll = $scope.find(".js-backwpup-select-all-tables");
+    if ($selectAll.length === 0) {
+      return;
+    }
+    if ($tablesList.length === 0) {
+      $selectAll.prop("checked", false);
+      return;
+    }
+    const allChecked = $tablesList.length === $tablesList.filter(":checked").length;
+    $selectAll.prop("checked", allChecked);
+  }
+
+  // Select all tables in DB job sidebar (toggle)
+  $document.on('change', '.js-backwpup-select-all-tables', function () {
+    const $article = $(this).closest("article");
+    const $tablesList = $article.length
+      ? $article.find(".js-backwpup-tables-list input[type='checkbox']")
+      : $(".js-backwpup-tables-list input[type='checkbox']");
+
+    if ($tablesList.length === 0) {
+      return;
+    }
+
+    const checked = $(this).is(":checked");
+    $tablesList.prop("checked", checked).change();
+  });
+
+  $document.on('change', '.js-backwpup-tables-list input[type="checkbox"]', function () {
+    const $article = $(this).closest("article");
+    updateSelectAllTablesState($article.length ? $article : $(document));
+  });
+
+  $(".js-backwpup-select-all-tables").each(function () {
+    const $article = $(this).closest("article");
+    updateSelectAllTablesState($article.length ? $article : $(document));
+  });
+
   // Select all lines in backup table
   const $backupsTable = $("#backwpup-backup-history");
   
   let isCheckboxListenerInitialized = false;
+  let pendingBulkDelete = null;
 
   $(".js-backwpup-select-all").on('change', function () {
     const checked = $(this).prop("checked");
-    $("#bulk-actions-apply").prop("disabled", !checked);
+    const isDeleteAction = $('#bulk-actions-select').val() === 'delete';
+    $("#bulk-actions-apply").prop("disabled", !checked || !isDeleteAction);
     $backupsTable.find("input[type=checkbox]").prop("checked", checked);
 
     // Initialize the event listener for individual checkboxes only once
@@ -912,15 +1059,25 @@ jQuery(document).ready(function ($) {
         $menu.addClass("hidden");
       }
     });
+
+    $(".js-backwpup-menu-content")
+      .off("click.backwpupLoadAndOpenModal")
+      .on("click.backwpupLoadAndOpenModal", ".js-backwpup-load-and-open-modal", function(event) {
+        event.preventDefault();
+        event.stopPropagation();
+        load_and_open_modal(event);
+        $(this).closest(".js-backwpup-menu-content").addClass("hidden");
+      });
     // Backup select
     // This button is disabled by default.
     $("#bulk-actions-apply").prop("disabled", true);
-    $(".js-backwpup-select-backup").on('click', function () {
-      // Vérifier si au moins un élément est coché
-      const isChecked = $(".js-backwpup-select-backup:checked").length > 0;
-      // Activer ou désactiver le bouton en fonction de la vérification
-      $("#bulk-actions-apply").prop("disabled", !isChecked);
-    });
+  $(".js-backwpup-select-backup").on('click', function () {
+    // Vérifier si au moins un élément est coché
+    const isChecked = $(".js-backwpup-select-backup:checked").length > 0;
+    const isDeleteAction = $('#bulk-actions-select').val() === 'delete';
+    // Activer ou désactiver le bouton en fonction de la vérification
+    $("#bulk-actions-apply").prop("disabled", !isChecked || !isDeleteAction);
+  });
   }
 
   $(document).on('click', function () {
@@ -1042,8 +1199,24 @@ jQuery(document).ready(function ($) {
     function (request, error) {
       console.log(request);
       console.log(error);
+
+      if ( error === 'timeout' ) {
+        // The request timed out client-side, but the backup may already be
+        // starting server-side. The silent double-run guard (Bug 1) makes a
+        // stray second click harmless, so re-enable the button and steer the
+        // user to refresh.
+        backwpupDisplaySettingsToast(
+          'info',
+          'Your backup is taking longer than expected to start. Please refresh this page shortly to check its status.',
+          8000
+        );
+        enableBackupButton(true);
+        return;
+      }
+
       enableBackupButton(true);
-    });
+    },
+    30000);
   });
 
   // Exclude files in sidebar
@@ -1090,9 +1263,6 @@ jQuery(document).ready(function ($) {
         function (response) {
           if (response.success) {
             $(`#backwpup-${job_id}-options`).remove();
-            if ($('.backwpup-job-card').length === 0) {
-              $("#backwpup-backup-now").prop("disabled", true);
-            }
 
             loadBackupsListingAndPagination(getUrlParameter('page_num', 1));
           }
@@ -1343,8 +1513,10 @@ jQuery(document).ready(function ($) {
       'ftptimeout' : $("#ftptimeout").val(),
       'ftpdir' : $("#ftpdir").val(),
       'ftpmaxbackups' : $("#ftpmaxbackups").val(),
-      'ftpssl' : $("#ftpssl").prop("checked") ? 1 : 0,
+      'ftpssl' : $("#ftpcontype").val() === 'ftps' ? 1 : 0,
+      'ftpssh' : $("#ftpcontype").val() === 'sftp' || $("#ftpcontype").val() === 'sftppk' ? 1 : 0,
       'ftppasv' : $("#ftppasv").prop("checked") ? 1 : 0,
+      'ftpsshprivkey' : $("#ftpcontype").val() === 'sftppk' ? $("#ftpsshprivkey").val() : '',
     };
     requestWPApi(
       backwpupApi.cloudsaveandtest,
@@ -1361,6 +1533,38 @@ jQuery(document).ready(function ($) {
     );
   };
   $('.js-backwpup-test-FTP-storage').on('click',  window['test_FTP_storage']);
+
+  function initFTPEvents() {
+    const $passLabel = $("#ftppass").next();
+    if (!$passLabel.data('original-label')) {
+      $passLabel.data('original-label', $passLabel.text());
+    }
+    if (!$("#ftpsshprivkey").parent().hasClass('hidden')) {
+      $passLabel.text('Password for ssh key');
+    }
+    $("#ftpcontype").on('change', function(e) {
+      let contype = $(e.currentTarget).val();
+      let ftpport = $("#ftphostport").val();
+      if (contype === 'sftppk') {
+        $("#ftpsshprivkey").parent().removeClass('hidden');
+        $passLabel.text('Password for ssh key');
+      } else {
+        $("#ftpsshprivkey").parent().addClass('hidden');
+        $passLabel.text($passLabel.data('original-label'));
+      }
+      if (contype === 'ftps' || contype === 'ftp') {
+        $("#ftppasv").parent().removeClass('hidden');
+      } else {
+        $("#ftppasv").parent().addClass('hidden');
+      }
+      if ((contype === 'sftp' || contype === 'sftppk') && ftpport === '21') {
+        $("#ftphostport").val(22);
+      }
+      if ((contype === 'ftp' || contype === 'ftps') && ftpport === '22') {
+        $("#ftphostport").val(21);
+      }
+    });
+  }
 
   // Test and save Gdrive storage.
   window.test_GDRIVE_storage = function (event) {
@@ -1384,6 +1588,7 @@ jQuery(document).ready(function ($) {
         refresh_storage_destinations(job_id, 'GDRIVE', response.connected);
         backwpupDisplaySettingsToast('success', response.message);
         closeSidebar();
+        getBackWPupMessages();
       },
       "POST",
       function (request, error) {
@@ -1401,7 +1606,7 @@ jQuery(document).ready(function ($) {
     $('.js-backwpup-modal-and-focus').on('click', modal_and_focus);
     // Delete Hidrive authentication.
     $('.js-backwpup-delete-hidrive-auth').on('click', function() {
-      let job_id = $(this).data("job_id");
+      let job_id = $(this).data("job-id");
       const urlParams = new URLSearchParams(window.location.search);
       const page = urlParams.get('page');
       if (page === 'backwpuponboarding') {
@@ -1410,48 +1615,16 @@ jQuery(document).ready(function ($) {
       const data = {
         'job_id': job_id,
         'cloud_name' : 'hidrive',
-        'hidrive_delete_authorization' : true,
-        'hidrive_max_backups' : $("#hidrive_max_backups").val(),
-        'hidrive_destination_folder' : $("#hidrive_destination_folder").val(),
-      }
-      requestWPApi(
-        backwpupApi.cloudsaveandtest,
-        data,
-        function (response) {
-          refresh_storage_destinations(job_id, 'HIDRIVE', false);
-          closeSidebar();
-        },
-        "POST",
-        function (request, error) {
-          refresh_storage_destinations(job_id, 'HIDRIVE', false);
-          alert("Error in cloud configuration");
-        }
-      );
-    });
-
-    // Test and save HiDrive storage.
-    $('.js-backwpup-test-HIDRIVE-storage').on('click', function () {
-      let job_id = $(this).data("job_id");
-      const urlParams = new URLSearchParams(window.location.search);
-      const page = urlParams.get('page');
-      if (page === 'backwpuponboarding') {
-        job_id = null;
-      }
-      const data = {
-        'job_id': job_id,
-        'cloud_name': 'hidrive',
-        'hidrive_max_backups': $("#hidrive_max_backups").val(),
-        'hidrive_destination_folder': $("#hidrive_destination_folder").val(),
-      }
-      let hidrive_authorization_code = $("#hidrive_authorization_code").val();
-      if (hidrive_authorization_code) {
-        data['hidrive_authorization_code'] = hidrive_authorization_code;
+        'delete_auth' : true,
+        'hidrive_max_backups' : $('input[name="hidrive_max_backups"]').val(),
+        'hidrive_destination_folder' : $('input[name="hidrive_destination_folder"]').val(),
       }
       requestWPApi(
         backwpupApi.cloudsaveandtest,
         data,
         function (response) {
           refresh_storage_destinations(job_id, 'HIDRIVE', response.connected);
+          hidrive_refresh_authentification(job_id);
           closeSidebar();
         },
         "POST",
@@ -1462,6 +1635,41 @@ jQuery(document).ready(function ($) {
       );
     });
   }
+
+  // Test and save HiDrive storage.
+  window.test_HIDRIVE_storage = function (event) {
+    let job_id = $(event.currentTarget).data("job-id");
+    let hidrive_authorization_code = $('input[name="hidrive_authorization_code"]').val();
+    const urlParams = new URLSearchParams(window.location.search);
+    const page = urlParams.get('page');
+    if (page === 'backwpuponboarding') {
+      job_id = null;
+    }
+    const data = {
+      'job_id': job_id,
+      'cloud_name': 'hidrive',
+      'hidrive_max_backups': $('input[name="hidrive_max_backups"]').val(),
+      'hidrive_destination_folder': $('input[name="hidrive_destination_folder"]').val(),
+    }
+    if (hidrive_authorization_code) {
+      data['hidrive_authorization_code'] = hidrive_authorization_code;
+    }
+    requestWPApi(
+      backwpupApi.cloudsaveandtest,
+      data,
+      function (response) {
+        refresh_storage_destinations(job_id, 'HIDRIVE', response.connected);
+        hidrive_refresh_authentification(job_id);
+        closeSidebar();
+      },
+      "POST",
+      function (request, error) {
+        refresh_storage_destinations(job_id, 'HIDRIVE', false);
+        alert("Error in cloud configuration");
+      }
+    );
+  };
+  $('.js-backwpup-test-HIDRIVE-storage').on('click', window['test_HIDRIVE_storage']);
 
   // Test and save ONEDRIVE storage.
   window.test_ONEDRIVE_storage = function (event) {
@@ -1670,7 +1878,7 @@ jQuery(document).ready(function ($) {
     closeSidebar();
   });
 
-  // Verifie onboarding form and submit it.
+  // Verifies onboarding form and submit it.
   $(".js-backwpup-onboarding-submit-form").on('click', function() {
     const checkedStorageCheckboxes = $('input[type="checkbox"][name^="onboarding_storage"]:checked');
     if (0 !== checkedStorageCheckboxes.length) {
@@ -1732,13 +1940,13 @@ jQuery(document).ready(function ($) {
         backwpupApi.save_site_option,
         data,
         function (response) {
-          $('#onedrive_authenticate_infos').html(response.message);
+          $('#onedrive_authenticate_infos').removeClass('text-danger').addClass('text-secondary-base').html(response.message);
           // Remove the 'open' attribute
           details.removeAttr('open');
         },
         "POST",
         function (request, error) {
-          $('#onedrive_authenticate_infos').html("Error");
+          $('#onedrive_authenticate_infos').removeClass('text-secondary-base').addClass('text-danger').html(request.responseJSON?.error ?? "Error");
         }
       )
     });
@@ -1865,8 +2073,16 @@ jQuery(document).ready(function ($) {
   
       // Calculate max pages and refresh the pagination
       let max_pages = Math.ceil(jQuery('input[name="nb_backups"]').val() / data.length);
-      requestWPApi(backwpupApi.backupspagination, { page: data.page, max_pages: max_pages }, refreshPagination, 'POST');
-    } 
+      requestWPApi(backwpupApi.backupspagination, { page: response.page, max_pages: max_pages }, refreshPagination, 'POST');
+      const searchParams = new URLSearchParams(window.location.search);
+      if (searchParams.has('page_num')) {
+        let page_num = searchParams.get('page_num');
+        if (parseInt(page_num) !== parseInt(response.page) && parseInt(response.page) > 0) {
+          searchParams.set('page_num', response.page);
+          window.location.search = searchParams;
+        }
+      }
+    }
   }
 
   /**
@@ -1876,7 +2092,7 @@ jQuery(document).ready(function ($) {
    * @param {boolean} response.success - Indicates if the request was successful.
    * @param {string} response.data - The HTML content to update the pagination section.
    */
-  function refreshPagination(response) {  
+  function refreshPagination(response) {
     if (response.success && response.data) {
       // Get the HTML content from the response
       var htmlContent = response.data;
@@ -1901,6 +2117,7 @@ jQuery(document).ready(function ($) {
   initOnedriveEvents();
   initGdriveEvents();
   initHidriveEvents();
+  initFTPEvents();
 
   $(document).on( 'change', '#backwpup-job-title', function() {
     if ( ! $(this).val().trim()  ) {
@@ -1935,6 +2152,7 @@ jQuery(document).ready(function ($) {
 
           backwpupDisplaySettingsToast( 'success', response.message );
           closeSidebar();
+          getBackWPupMessages();
         }
       },
       "POST",
@@ -1946,12 +2164,27 @@ jQuery(document).ready(function ($) {
 
   // Add event listener for the 'Apply' button to trigger the bulk delete action
   $("#bulk-actions-apply").on('click', function () {
-    const action = $(this).data("action");
+    const action = $('#bulk-actions-select').val() || $(this).data("action");
+    if (!action) {
+      return;
+    }
+
     const selectedBackups = $backupsTable.find("input[type=checkbox]:checked").map(function () {
       return {
         dataset: $(this).data("delete"),
       };
     }).get();
+
+    if (action === 'delete') {
+      if (!selectedBackups.length) {
+        return;
+      }
+
+      pendingBulkDelete = selectedBackups;
+      $modal.find("#sidebar-bulk-delete-backups .js-backwpup-bulk-delete-backups").prop('disabled', false);
+      openModal('bulk-delete-backups');
+      return;
+    }
 
     requestWPApi(backwpupApi.backups_bulk_actions, { action: action, backups: selectedBackups }, function (response) {
       // Refresh the backup table after deletion
@@ -1961,9 +2194,30 @@ jQuery(document).ready(function ($) {
     $(".js-backwpup-select-all").prop("checked", false);
   });
 
+  $(document).on('click', '.js-backwpup-bulk-delete-backups', function () {
+    if (!pendingBulkDelete || pendingBulkDelete.length === 0) {
+      closeModal();
+      return;
+    }
+
+    $(this).prop('disabled', true);
+    requestWPApi(backwpupApi.backups_bulk_actions, { action: 'delete', backups: pendingBulkDelete }, function (response) {
+      // Refresh the backup table after deletion
+      loadBackupsListingAndPagination(getUrlParameter('page_num', 1));
+      closeModal();
+    }, "POST");
+
+    pendingBulkDelete = null;
+    $(".js-backwpup-select-all").prop("checked", false);
+    $('#bulk-actions-select').val('');
+    $("#bulk-actions-apply").prop("disabled", true);
+  });
+
   $('#bulk-actions-select').on('change', function() {
     const selectedAction = $(this).val();
     $('#bulk-actions-apply').data('action', selectedAction);
+    const hasSelection = $(".js-backwpup-select-backup:checked").length > 0;
+    $("#bulk-actions-apply").prop("disabled", selectedAction !== 'delete' || !hasSelection);
   });
   // Handle Save Settings - excluded tables button click for table selection
   $document.on('click', "#save-excluded-tables", function () {
@@ -2003,6 +2257,7 @@ jQuery(document).ready(function ($) {
             if (response.status === 200) {
                 if ( ! $("#backwpup-onboarding-panes").length ) {
 	                backwpupDisplaySettingsToast('success', response.message);
+                  getBackWPupMessages();
                 }
                 closeSidebar();
             }
@@ -2065,6 +2320,7 @@ jQuery(document).ready(function ($) {
           closeSidebar();
           if ( ! $("#backwpup-onboarding-panes").length ) {
 	          backwpupDisplaySettingsToast('success', response.message);
+            getBackWPupMessages();
           }
         }
     }, 'POST');
@@ -2090,16 +2346,23 @@ jQuery(document).ready(function ($) {
 		    data,
 		    function(response) {
 		      if (response.status === 200) {
-		        setTimeout(function() {
-		            window.location.reload();
-		        }, 500);
-		      } else if ( 301 === response.status ) {
+            window.location.reload();
+		      } else if (response.status === 201) {
+            backwpupDisplaySettingsToast('success', response.message);
+            setTimeout(function() {
+              window.location.reload();
+            }, 750);
+          }else if ( 301 === response.status ) {
 		        window.location = response.url;
-		      }
+		      } else if ( 500 === response.status ) {
+            backwpupDisplaySettingsToast('danger', response.message, -1);
+            $document.trigger('backup-complete');
+          }
 		    },
-			'POST',
-			function(request, error) {
-		        $document.trigger('backup-ended');
+			  'POST',
+			  function(request, error) {
+          backwpupDisplaySettingsToast('danger', 'Get an undefined error on trying to start backup! You can find more information in the browser console.', -1);
+		      $document.trigger('backup-complete');
 		    }
 		);
 	}
@@ -2125,7 +2388,7 @@ jQuery(document).ready(function ($) {
     if ( ! isGenerateJsIncluded() ) {
       let first_job_id = $('#backwpup_first_backup_job_id').val();
       requestWPApi(backwpupApi.startbackup, {first_backup: 1, job_id : first_job_id}, function(response) {
-        if (200 === response.status) {
+        if (201 === response.status || 200 === response.status) {
           setTimeout(function() {
               window.location.reload();
           }, 500);
@@ -2136,20 +2399,13 @@ jQuery(document).ready(function ($) {
     }
     
   }
-
-  // Replace the 'Buy Pro' menu item with the correct link.
+  
   var buyProMenuItem = $('#toplevel_page_backwpup ul li a[href="admin.php?page=buypro"]');
   if (buyProMenuItem.length) {
-      buyProMenuItem.attr('href', 'https://backwpup.com/#buy');
       buyProMenuItem.attr('target', '_blank');
-      buyProMenuItem.css({
-        'color': '#3ac495',
-        'font-weight': 'bold'
-    });
   }
   var DocsMenuItem = $('#toplevel_page_backwpup ul li a[href="admin.php?page=docs"]');
   if (DocsMenuItem.length) {
-    DocsMenuItem.attr('href', 'https://backwpup.com/docs/');
     DocsMenuItem.attr('target', '_blank');
   }
 
@@ -2173,14 +2429,16 @@ jQuery(document).ready(function ($) {
   } );
 
   // hide toast on click.
-  $(document).on('click', '#bwp-settings-toast #dismiss-icon', function() {
-    const toastElements = $('#bwp-settings-toast').children();
+  $(document).on('click', '#bwp-settings-toast .dismiss-icon', function(event) {
+    const toast = event.target.closest(".flex.items-center.gap-2.p-4.rounded");
 
-    toastElements.removeClass('opacity-100 translate-y-0')
-        .addClass('opacity-0 translate-y-2');
+    toast.classList.remove("oopacity-100");
+    toast.classList.remove("translate-y-0");
+    toast.classList.add("opacity-0");
+    toast.classList.add("translate-y-2");
 
     setTimeout(() => {
-      toastElements.remove();
+      toast.parentElement.remove();
     }, 300);
   });
 
@@ -2330,6 +2588,7 @@ jQuery(document).ready(function ($) {
       ".js-backwpup-frequency-job-show-if-weekly",
       ".js-backwpup-frequency-job-show-if-monthly",
       ".js-backwpup-frequency-job-hide-if-hourly",
+      ".js-backwpup-frequency-job-show-if-link",
     ];
 
     // Hide all elements initially
@@ -2378,7 +2637,8 @@ jQuery(document).ready(function ($) {
               onboardingPane.find("select[name='job_"+data.job_id+"_frequency']").val(sidebarFrequency.val());
             } else {
 	            backwpupDisplaySettingsToast('success', response.message);
-			}
+              getBackWPupMessages();
+			      }
 
             // Close the settings sidebar
             closeSidebar();
@@ -2410,6 +2670,7 @@ jQuery(document).ready(function ($) {
       function (response) {
         if (response.status === 200) {
           backwpupDisplaySettingsToast('success', response.message);
+          getBackWPupMessages();
           // Close the settings sidebar
           closeSidebar();
         }
@@ -2446,6 +2707,85 @@ jQuery(document).ready(function ($) {
  */
 document.addEventListener("DOMContentLoaded", function() {
     document.addEventListener("click", function (event) {
+        const copy_button = event.target.closest('.js-backwpup-copy-clipboard ');
+
+        if( copy_button ) {
+            const parentDiv = copy_button.closest('.js-frequency-link-url');
+            const textSpan = parentDiv.querySelector('.backwpup-backup-link');
+            const textToCopy = textSpan.textContent.trim();
+
+            navigator.clipboard.writeText(textToCopy).then(function() {
+
+                const originalText = copy_button.textContent;
+                copy_button.textContent = 'Copied!';
+                copy_button.style.backgroundColor = '#10b981';
+                copy_button.setAttribute('aria-label', 'Backup link copied to clipboard');
+
+                const liveRegion = parentDiv.querySelector('[role="status"]');
+                if(liveRegion) {
+                    liveRegion.textContent = 'Backup link copied to clipboard';
+                }
+
+                setTimeout(() => {
+                    copy_button.textContent = originalText;
+                    copy_button.style.backgroundColor = '';
+                    copy_button.setAttribute('aria-label', 'Copy backup link to clipboard');
+
+                    if(liveRegion) {
+                        liveRegion.textContent = '';
+                    }
+                }, 2000);
+
+            }).catch(function(err) {
+                console.error('Failed to copy:', err);
+                // Fallback for older browsers
+                fallbackCopy(textToCopy);
+            });
+        }
+
+        // Handle locked (PRO-only) storage option click — track attempt, do not navigate.
+        const locked_storage = event.target.closest('.js-backwpup-locked-storage');
+        if (locked_storage) {
+            event.preventDefault();
+            postToWP({
+                action: 'backwpup_track_nudge',
+                event: 'locked_option_click',
+                storage: locked_storage.dataset.storage || '',
+                nonce: backwpupApi.nudge_nonce,
+            });
+            return;
+        }
+
+        // Handle nudge CTA click — track before navigating to the upgrade page.
+        const nudge_cta = event.target.closest('.js-backwpup-nudge-cta');
+        if (nudge_cta) {
+            postToWP({
+                action: 'backwpup_track_nudge',
+                event: 'nudge_click',
+                storage: nudge_cta.dataset.storage || 'storage_selection',
+                nonce: backwpupApi.nudge_nonce,
+            });
+            // Do not return — let the anchor navigate to the upgrade page.
+        }
+
+        const uri_span = event.target.closest('.js-copy-uri');
+
+        if (uri_span) {
+            var textToCopyUri = uri_span.dataset.uri;
+
+            navigator.clipboard.writeText(textToCopyUri).then(function () {
+                var originalText = uri_span.textContent;
+                uri_span.textContent = 'Copied!';
+
+                setTimeout(function () {
+                    uri_span.textContent = originalText;
+                }, 1500);
+            }).catch(function (err) {
+                console.error('Failed to copy URI:', err);
+                fallbackCopy(textToCopyUri);
+            });
+        }
+
         const storage_button = event.target.closest('.js-backwpup-select-storage');
         if (!storage_button) {
             return;
@@ -2477,3 +2817,24 @@ document.addEventListener("DOMContentLoaded", function() {
         }
     })
 });
+
+//show notice if debug log level is active
+document.addEventListener("DOMContentLoaded", function() {
+    document.addEventListener('change', function (event) {
+        const log_level_setting = event.target.closest('select[name="loglevel"]');
+        if (log_level_setting) {
+            const debug_log_level = log_level_setting.value.includes('debug');
+            const debug_log_notice = document.querySelector('.js-backwpup-show-if-debug-log-active');
+
+            if (!debug_log_notice) {
+                return;
+            }
+
+            if (debug_log_level) {
+                debug_log_notice.classList.remove('hidden');
+            } else {
+                debug_log_notice.classList.add('hidden');
+            }
+        }
+    })
+})

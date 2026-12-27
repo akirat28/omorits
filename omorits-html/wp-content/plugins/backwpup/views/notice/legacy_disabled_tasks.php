@@ -1,3 +1,8 @@
+<?php
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+?>
 <p class="notice-titre"><?php esc_html_e( 'BackWPup - Restore Your Legacy Jobs', 'backwpup' ); ?></p>
 <a class="closeIt" href="<?php echo esc_url( $bind->dismissurl ); // phpcs:ignore ?>" data-bwpu-hide="informations_505_notice_notice"><span class="screen-reader-text"><?php esc_html_e( 'Dismiss', 'backwpup' ); ?></span></a>
 <p>
@@ -15,7 +20,7 @@
 		'<br>',
 		'<a target="_blank" href="' . esc_url( network_admin_url( 'admin.php?page=backwpupjobs' ) ) . '">',
 		'</a>',
-		'<a target="_blank" href="' . esc_url( 'https://backwpup.com/docs/article/reactivating-backup-jobs-after-update/' ) . '">',
+		'<a target="_blank" href="' . esc_url( wpm_apply_filters_typed( 'string', 'backwpup_url_add_hash', 'https://backwpup.com/docs/article/reactivating-backup-jobs-after-update/?utm_source=backwpup_plugin&utm_medium=plugin&utm_campaign=in_product&utm_content=reactivate_jobs_help' ) ) . '">',
 		'</a>',
 		'<strong>',
 		'</strong>'

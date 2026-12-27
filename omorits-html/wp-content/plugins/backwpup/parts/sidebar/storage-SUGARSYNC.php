@@ -1,6 +1,11 @@
 <?php
 use BackWPup\Utils\BackWPupHelpers;
 use WPMedia\BackWPup\Plugin\Plugin;
+
+if ( ! defined( 'ABSPATH' ) ) {
+    exit;
+}
+
 $job_id = $job_id ?? null;
 //The way SugarSync works requires a job_id here to prevent bugs during onboarding.
 // @todo Refactor it.
@@ -41,7 +46,6 @@ if (isset($is_in_form) && ( false === $is_in_form || 'false' === $is_in_form )) 
 </div>
 
 <div class="rounded-lg" id="sugarsyncroot">
-    <?php BackWPupHelpers::children( 'sidebar/sugar-sync-parts/root-folder',false, [ 'job_id' => $job_id ] ); ?>
 </div>
 
 <div class="rounded-lg p-4 bg-grey-100">
@@ -68,16 +72,15 @@ if (isset($is_in_form) && ( false === $is_in_form || 'false' === $is_in_form )) 
           'name'       => 'sugarmaxbackups',
           'identifier' => 'sugarmaxbackups',
           'type'       => 'number',
-          'min'        => 1,
+          'min'        => 0,
           'label'      => __( 'Max backups to retain', 'backwpup'),
           'value'      => $sugarmaxbackups,
-          'required'   => true,
         ]);
 
         BackWPupHelpers::component( 'alerts/info', [
           'type'    => 'alert',
           'font'    => 'xs',
-          'content' => __( 'When this limit is exceeded, the oldest backup will be deleted.', 'backwpup'),
+          'content' => __( 'Limits the number of stored backups. When exceeded, the oldest backup is removed. Setting this to 0 keeps unlimited backups and may increase storage usage.', 'backwpup'),
         ]);
     ?>
   </div>

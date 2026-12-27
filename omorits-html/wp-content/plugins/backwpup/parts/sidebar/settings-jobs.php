@@ -1,10 +1,35 @@
 <?php
 use BackWPup\Utils\BackWPupHelpers;
+
+if ( ! defined( 'ABSPATH' ) ) {
+    exit;
+}
+
+if ( get_site_option( 'backwpup_onboarding', false ) ) {
+  return;
+}
+
 BackWPupHelpers::component("closable-heading", [
   'title' => __("Jobs Settings", 'backwpup'),
   'type' => 'sidebar'
 ]);
-$archiveformat = get_site_option('backwpup_archiveformat', '.tar');
+$archiveformat  = get_site_option( 'backwpup_archiveformat', '.tar' );
+$allowedFormats = BackWPup_Option::get_allowed_archive_formats();
+if ( ! in_array( $archiveformat, $allowedFormats, true ) ) {
+	BackWPupHelpers::component(
+		'alerts/info',
+		[
+			'type'    => 'alert',
+			'font'    => 'small',
+			'content' => sprintf(
+				/* translators: %s: archive format (e.g. .zip) */
+				__( 'The default archive format "%s" is no longer available on this server. .tar will be used instead.', 'backwpup' ),
+				$archiveformat
+			),
+		]
+	);
+	$archiveformat = '.tar';
+}
 ?>
 
 <p>
@@ -115,6 +140,7 @@ BackWPupHelpers::component("form/checkbox", [
   "checked" => (bool) get_option('backwpup_mixpanel_optin', false),
   "label" => __("BackWPUp analytics", 'backwpup'),
   "tooltip" => sprintf(
+    // translators: 1: Opening anchor tag. 2: Closing anchor tag.
     __('By checking this box, I agree to share anonymous usage data with the BackWPup development team to help improve the plugin. %1$sWhat info will we collect?%2$s', 'backwpup'),
     '<a href="https://backwpup.com/docs/what-info-we-collect/" target="_blank" rel="noopener noreferrer">',
     '</a>'

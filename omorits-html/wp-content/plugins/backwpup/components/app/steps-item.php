@@ -1,5 +1,10 @@
 <?php
 use BackWPup\Utils\BackWPupHelpers;
+
+if ( ! defined( 'ABSPATH' ) ) {
+    exit;
+}
+
 /**
  * @var int     $number       The current step number. Default 1.
  * @var string  $title        The current step title. Default "".
@@ -22,9 +27,9 @@ $line_styles = "relative flex items-center gap-4 before:absolute before:w-[1px] 
 $line_styles_not_reached = "before:bg-primary-base";
 $line_styles_reached = "before:bg-secondary-base";
 
-$first_step_line_styles = "pt-20 pb-10 before:top-0";
-$other_step_line_styles = "py-10 before:top-[-50px]";
-$last_step_line_styles = "pt-10 pb-20 before:top-[-50px] after:absolute after:w-[1px] after:bg-primary-base after:left-5 after:bottom-[-100px] after:top-[50%]";
+$first_step_line_styles = "pt-10 pb-6 lg:pt-20 lg:pb-10 before:top-0";
+$other_step_line_styles = "py-6 before:top-[-26px] lg:py-10 lg:before:top-[-50px]";
+$last_step_line_styles = "pt-6 pb-10 lg:pt-10 lg:pb-20 before:top-[-26px] lg:before:top-[-50px] after:absolute after:w-[1px] after:bg-primary-base after:left-5 after:bottom-[-100px] after:top-[50%]";
 
 $reached_step_line_styles = "before:bg-secondary-base";
 
@@ -48,10 +53,10 @@ $step_styles = BackWPupHelpers::clsx(
 );
 
 ?>
-<article class="<?php echo $bloc_styles; ?>" data-step="<?php echo $number; ?>">
-  <div class="<?php echo $step_styles; ?>"><?php echo $number; ?></div>
+<article class="<?php echo esc_attr( $bloc_styles ); ?>" data-step="<?php echo esc_attr( $number ); ?>">
+  <div class="<?php echo esc_attr( $step_styles ); ?>"><?php echo esc_html( $number ); ?></div>
   <div>
-    <h2 class="text-xl font-bold text-white font-title"><?php echo $title; ?></h2>
-    <p class="text-grey-400 text-base"><?php echo $description; ?></p>
+    <h2 class="text-xl font-bold text-white font-title"><?php echo esc_html( $title ); ?></h2>
+    <p class="text-grey-400 text-base"><?php echo esc_html( $description ); ?></p>
   </div>
 </article>

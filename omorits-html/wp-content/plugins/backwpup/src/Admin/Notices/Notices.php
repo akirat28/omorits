@@ -5,7 +5,8 @@ namespace WPMedia\BackWPup\Admin\Notices;
 use WPMedia\BackWPup\Adapters\BackWPupAdapter;
 use WPMedia\BackWPup\Admin\Beacon\Beacon;
 use WPMedia\BackWPup\Admin\OptionData;
-use WPMedia\BackWPup\Admin\Options\Options;
+use WPMedia\BackWPup\License\LicenseStateProviderInterface;
+use WPMedia\BackWPup\License\PaymentMethodProviderInterface;
 
 class Notices {
 
@@ -32,16 +33,56 @@ class Notices {
 	private BackWPupAdapter $backwpup;
 
 	/**
+	 * Provides the current license state.
+	 *
+	 * @var LicenseStateProviderInterface|null
+	 */
+	private ?LicenseStateProviderInterface $license_state_provider;
+
+	/**
+	 * Provides information about the payment method.
+	 *
+	 * @var PaymentMethodProviderInterface|null
+	 */
+	private ?PaymentMethodProviderInterface $payment_method_provider;
+
+	/**
+	 * Factory to build license notice content.
+	 *
+	 * @var LicenseNoticeFactory|null
+	 */
+	private ?LicenseNoticeFactory $license_notice_factory;
+
+	/**
 	 * Constructor
 	 *
-	 * @param OptionData      $options
-	 * @param BackWPupAdapter $backwpup
-	 * @param Beacon          $beacon An instance of Beacon.
+	 * @param OptionData                          $options OptionData instance.
+	 * @param BackWPupAdapter                     $backwpup $backwpup Adapter for BackWPup plugin data.
+	 * @param Beacon                              $beacon An instance of Beacon.
+	 * @param LicenseStateProviderInterface|null  $license_state_provider Provides the current license state.
+	 * @param PaymentMethodProviderInterface|null $payment_method_provider Provides payment method information (legacy vs current).
+	 * @param LicenseNoticeFactory|null           $license_notice_factory Factory to build license notice title and message.
 	 */
-	public function __construct( OptionData $options, BackWPupAdapter $backwpup, Beacon $beacon ) {
-		$this->options  = $options;
-		$this->backwpup = $backwpup;
-		$this->beacon   = $beacon;
+	public function __construct(
+		OptionData $options,
+		BackWPupAdapter $backwpup,
+		Beacon $beacon,
+		$license_state_provider = null,
+		$payment_method_provider = null,
+		$license_notice_factory = null
+	) {
+		$this->options                 = $options;
+		$this->backwpup                = $backwpup;
+		$this->beacon                  = $beacon;
+		$this->license_state_provider  = $license_state_provider instanceof LicenseStateProviderInterface
+			? $license_state_provider
+			: null;
+		$this->payment_method_provider = $payment_method_provider instanceof PaymentMethodProviderInterface
+			? $payment_method_provider
+			: null;
+		$this->license_notice_factory  = $license_notice_factory instanceof LicenseNoticeFactory
+			? $license_notice_factory
+			: null;
 	}
 
 
@@ -90,6 +131,54 @@ class Notices {
 	}
 
 	/**
+	 * Display license notice if license is not valid.
+	 * This notice is only shown to pro users.
+	 * This notice is not shown during onboarding.
+	 * This notice is not dismissible.
+	 *
+	 * @return void
+	 */
+	public function display_license_notice() {
+		if ( ! \BackWPup::is_pro() ) {
+			return;
+		}
+		// Check if onboarding finished.
+		$is_onboarding = get_site_option( 'backwpup_onboarding', false );
+		if ( $is_onboarding ) {
+			return;
+		}
+		if (
+			! $this->license_state_provider instanceof LicenseStateProviderInterface
+			|| ! $this->payment_method_provider instanceof PaymentMethodProviderInterface
+			|| ! $this->license_notice_factory instanceof LicenseNoticeFactory
+		) {
+			return;
+		}
+		// Check license status.
+		$state = $this->license_state_provider->get_state();
+		if ( $state->is_active() ) {
+			return;
+		}
+
+		$notice_data = $this->license_notice_factory->build(
+			$state,
+			$this->payment_method_provider->is_legacy(),
+			$this->is_backwpup_main_screen()
+		);
+
+		backwpup_notice_html(
+			[
+				'status'         => 'warning',
+				'dismissible'    => '',
+				'title'          => $notice_data['title'],
+				'message'        => $notice_data['message'],
+				'dismiss_button' => false,
+				'id'             => 'backwpup_license_notice',
+			]
+		);
+	}
+
+	/**
 	 * Ajax callback to save the dismiss as a user meta
 	 *
 	 * @since 5.4
@@ -126,8 +215,7 @@ class Notices {
 	 * @return boolean
 	 */
 	private function should_display_notice(): bool {
-		$screen = get_current_screen();
-		if ( isset( $screen->id ) && ! str_contains( $screen->id, 'backwpup' ) ) {
+		if ( ! $this->is_backwpup_screen() ) {
 			return false;
 		}
 
@@ -138,5 +226,40 @@ class Notices {
 		}
 
 		return true;
+	}
+
+	/**
+	 * Determines whether the current screen belongs to BackWPup admin pages.
+	 *
+	 * @return bool
+	 */
+	private function is_backwpup_screen(): bool {
+		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
+		if ( ! is_object( $screen ) || ! isset( $screen->id ) ) {
+			return false;
+		}
+
+		return false !== strpos( (string) $screen->id, 'backwpup' );
+	}
+
+	/**
+	 * Determines whether the current screen is the main BackWPup admin page.
+	 *
+	 * @return bool
+	 */
+	private function is_backwpup_main_screen(): bool {
+		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
+		if ( ! is_object( $screen ) || ! isset( $screen->id ) ) {
+			return false;
+		}
+
+		return in_array(
+			(string) $screen->id,
+			[
+				'toplevel_page_backwpup',
+				'toplevel_page_backwpup-network',
+			],
+			true
+		);
 	}
 }

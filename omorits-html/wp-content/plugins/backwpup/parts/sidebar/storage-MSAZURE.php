@@ -2,6 +2,11 @@
 use BackWPup\Utils\BackWPupHelpers;
 use Inpsyde\BackWPup\MsAzureDestinationConfiguration;
 use WPMedia\BackWPup\Plugin\Plugin;
+
+if ( ! defined( 'ABSPATH' ) ) {
+    exit;
+}
+
 $job_id = $job_id ?? null;
 $msazure = BackWPup::get_destination("msazure");
 if ( ! $msazure ) {
@@ -105,7 +110,7 @@ $msazuremaxbackups = esc_attr(BackWPup_Option::get(
       ?>
     <?php endif; ?>
   </div>
-  <p class="my-2 text-center text-sm"><?php _e("OR", 'backwpup'); ?></p>
+  <p class="my-2 text-center text-sm"><?php esc_html_e("OR", 'backwpup'); ?></p>
 
   <?php
   BackWPupHelpers::component("form/text", [
@@ -146,10 +151,9 @@ $msazuremaxbackups = esc_attr(BackWPup_Option::get(
       "name" => "msazuremaxbackups",
       "identifier" => "msazuremaxbackups",
       "type" => "number",
-      "min" => 1,
+      "min" => 0,
       "label" => __("Max backups to retain", 'backwpup'),
       "value" => $msazuremaxbackups,
-      "required" => true,
     ]);
     ?>
 
@@ -157,7 +161,7 @@ $msazuremaxbackups = esc_attr(BackWPup_Option::get(
     BackWPupHelpers::component("alerts/info", [
       "type" => "alert",
       "font" => "xs",
-      "content" => __("When this limit is exceeded, the oldest backup will be deleted.", 'backwpup'),
+      "content" => __("Limits the number of stored backups. When exceeded, the oldest backup is removed. Setting this to 0 keeps unlimited backups and may increase storage usage.", 'backwpup'),
     ]);
     ?>
   </div>

@@ -23,14 +23,6 @@ class CloudSecureWP_Login_Log extends CloudSecureWP_Common {
 		self::COLUMN_LOGIN_AT => '日時',
 	);
 
-	private const METHOD_PAGE   = 1;
-	private const METHOD_XMLRPC = 2;
-	// private const METHOD_RESTAPI = 3;
-	private const METHODS = array(
-		self::METHOD_PAGE   => 'ログインページ',
-		self::METHOD_XMLRPC => 'XML-RPC',
-		// self::METHOD_RESTAPI => 'REST API',
-	);
 	private const MAX_LOG = 10000;
 	private $config;
 	private $disable_login;
@@ -108,15 +100,18 @@ class CloudSecureWP_Login_Log extends CloudSecureWP_Common {
 			'login_at' => current_time( 'mysql' ),
 		);
 
-		$wpdb->query( 'START TRANSACTION' );
-		$wpdb->insert( $table_name, $data );
-		$row = $wpdb->get_row( $wpdb->prepare( "SELECT id FROM {$wpdb->prefix}cloudsecurewp_login_log ORDER BY id DESC LIMIT 1 OFFSET %d", $max_log ), ARRAY_A );
+		// INSERT と剪定はトランザクションで囲まない（剪定の失敗時に ROLLBACK で記録済みのログまで失われるのを防ぐ）
+		try {
+			$result = $wpdb->insert( $table_name, $data );
+			if ( $result === false || ! empty( $wpdb->last_error ) ) {
+				return;
+			}
 
-		if ( ! empty( $row ?? array() ) ) {
-			$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->prefix}cloudsecurewp_login_log WHERE id <= %d", $row['id'] ) );
+			// 古いログの剪定。失敗しても超過分は次回の書き込み時に削除される
+			$wpdb->query( $wpdb->prepare( "DELETE FROM {$table_name} WHERE id <= (SELECT id FROM (SELECT id FROM {$table_name} ORDER BY id DESC LIMIT 1 OFFSET %d) tmp)", $max_log ) );
+		} catch ( Exception $e ) {
+			// mysqli がエラー時に例外を投げる環境（WordPress 5.9 未満 + PHP 8.1 以降）ではここで握りつぶし、リクエスト処理を継続する
 		}
-
-		$wpdb->query( 'COMMIT' );
 	}
 
 	/**
@@ -124,28 +119,10 @@ class CloudSecureWP_Login_Log extends CloudSecureWP_Common {
 	 */
 	public function wp_login( $user_login ) {
 
-		global $wpdb;
-
-		$wpdb->query( 'START TRANSACTION' );
-		$this->disable_login->remove_expired_login();
-
-		$ip   = $this->get_client_ip();
-		$data = array(
-			'ip'           => $ip,
-			'status'       => $this->disable_login->get_status_success(),
-			'failed_count' => 0,
-			'login_at'     => current_time( 'mysql' ),
-		);
-
-		$row = $this->disable_login->get_row_by_ip( $ip );
-		if ( empty( $row ) ) {
-			$wpdb->insert( $this->disable_login->get_table_name(), $data );
-		} else {
-			$wpdb->update( $this->disable_login->get_table_name(), $data, array( 'ip' => $ip ) );
-		}
-		$wpdb->query( 'COMMIT' );
-
 		$ip = $this->get_client_ip();
+
+		$this->disable_login->reset_on_success( $ip );
+
 		$this->write_log( $user_login, $ip, self::LOGIN_STATUS_SUCCESS, self::METHOD_PAGE );
 	}
 
@@ -161,15 +138,27 @@ class CloudSecureWP_Login_Log extends CloudSecureWP_Common {
 
 		$user_login = $user->user_login;
 		$ip         = $this->get_client_ip();
+
+		$this->disable_login->reset_on_success( $ip );
+
 		$this->write_log( $user_login, $ip, self::LOGIN_STATUS_SUCCESS, self::METHOD_XMLRPC );
 	}
 
 	/**
 	 * ログイン失敗時
 	 */
-	public function wp_login_failed( $user_login ) {
-		$ip     = $this->get_client_ip();
-		$status = $this->disable_login->get_login_status();
+	public function wp_login_failed( $user_login, $error = null ) {
+		$ip = $this->get_client_ip();
+
+		if ( $this->disable_login->is_uncounted_denial( $user_login, $error ) ) {
+			$status = self::LOGIN_STATUS_DISABLED;
+		} else {
+			$status = $this->disable_login->get_login_status();
+		}
+
+		// 同じリクエスト内の次のログイン失敗に持ち越さない
+		$this->disable_login->clear_uncounted_denial();
+
 		$method = $this->is_xmlrpc() ? self::METHOD_XMLRPC : self::METHOD_PAGE;
 		$this->write_log( $user_login, $ip, $status, $method );
 	}
@@ -258,7 +247,7 @@ class CloudSecureWP_Login_Log extends CloudSecureWP_Common {
 	public function activate(): void {
 		global $wpdb;
 		$table_name = $this->get_table_name();
-		$table      = $wpdb->get_var( "SHOW TABLES LIKE '{$table_name}'" );
+		$table      = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table_name ) ) );
 
 		if ( is_null( $table ) ) {
 			$charset_collate = $wpdb->get_charset_collate();

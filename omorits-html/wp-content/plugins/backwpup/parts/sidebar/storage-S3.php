@@ -1,6 +1,11 @@
 <?php
 use BackWPup\Utils\BackWPupHelpers;
 use WPMedia\BackWPup\Plugin\Plugin;
+
+if ( ! defined( 'ABSPATH' ) ) {
+    exit;
+}
+
 /**
  * @var $job_id int Job ID
  */
@@ -18,7 +23,7 @@ if ( null === $job_id || empty( $job_id ) ) {
 	$is_in_form = true;
 	$job_id     = get_site_option( Plugin::FIRST_JOB_ID, false );
 }
-$selectedOptions = BackWPup_S3_Destination::fromJobId( $job_id );
+$selectedOptions = BackWPup_S3_Destination::from_job_id( $job_id );
 $s3dir           = esc_attr( BackWPup_Option::get( $job_id, 's3dir', trailingslashit( sanitize_title_with_dashes( get_bloginfo( 'name' ) ) ) ) );
 $s3maxbackups    = esc_attr( BackWPup_Option::get( $job_id, 's3maxbackups', 3 ) );
 $s3Options       = BackWPup_S3_Destination::options();
@@ -94,7 +99,7 @@ $s3->edit_inline_js();
 		);
 	?>
 
-	<p class="my-2 text-center text-sm"><?php _e( 'OR', 'backwpup' ); ?></p>
+        <div class="js-s3-custom-service contents hidden">
 
 	<?php
 	BackWPupHelpers::component(
@@ -188,6 +193,7 @@ $s3->edit_inline_js();
 		]
 		);
 	?>
+        </div>
 
 	</div>
 </div>
@@ -283,7 +289,7 @@ $s3->edit_inline_js();
 			?>
 	</div>
 
-	<p class="my-2 text-center text-sm"><?php _e( 'OR', 'backwpup' ); ?></p>
+	<p class="my-2 text-center text-sm"><?php esc_html_e( 'OR', 'backwpup' ); ?></p>
 
 	<?php
 	BackWPupHelpers::component(
@@ -334,9 +340,9 @@ $s3->edit_inline_js();
 			'name'       => 's3maxbackups',
 			'identifier' => 's3maxbackups',
 			'type'       => 'number',
+			'min'        => 0,
 			'label'      => __( 'Max backups to retain', 'backwpup' ),
 			'value'      => $s3maxbackups,
-			'required'   => true,
 		]
 		);
 	?>
@@ -347,7 +353,7 @@ $s3->edit_inline_js();
 		[
 			'type'    => 'alert',
 			'font'    => 'xs',
-			'content' => __( 'When this limit is exceeded, the oldest backup will be deleted.', 'backwpup' ),
+			'content' => __( 'Limits the number of stored backups. When exceeded, the oldest backup is removed. Setting this to 0 keeps unlimited backups and may increase storage usage.', 'backwpup' ),
 		]
 		);
 	?>

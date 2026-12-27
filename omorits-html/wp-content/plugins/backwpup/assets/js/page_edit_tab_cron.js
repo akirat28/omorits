@@ -1,13 +1,13 @@
 jQuery(document).ready(function ($) {
     $('input[name="activetype"]').on('change', function () {
-        if ( $(this).val() == 'wpcron' || $(this).val() == 'easycron') {
+        if ( $(this).val() == 'wpcron' ) {
             $('.wpcron').show();
         } else {
             $('.wpcron').hide();
         }
     });
 
-    if ($('input[name="activetype"]:checked').val() == 'wpcron' || $('input[name="activetype"]:checked').val() == 'easycron' ) {
+    if ($('input[name="activetype"]:checked').val() == 'wpcron' ) {
         $('.wpcron').show();
     } else {
         $('.wpcron').hide();
@@ -54,7 +54,7 @@ jQuery(document).ready(function ($) {
             cronmon:cronmon,
             cronwday:cronwday,
             crontype:'advanced',
-            _ajax_nonce:$('#backwpupajaxnonce').val()
+            _ajax_nonce:$('input[name="backwpupajaxnonce"]').val()
         };
         $.post(ajaxurl, data, function (response) {
             $('#schedulecron').replaceWith(response);
@@ -118,7 +118,7 @@ jQuery(document).ready(function ($) {
             cronmon:cronmon,
             cronwday:cronwday,
             crontype:'basic',
-            _ajax_nonce:$('#backwpupajaxnonce').val()
+            _ajax_nonce:$('input[name="backwpupajaxnonce"]').val()
         };
         $.post(ajaxurl, data, function (response) {
             $('#schedulecron').replaceWith(response);

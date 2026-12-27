@@ -71,7 +71,7 @@ class Onboarding {
 	 * @return void
 	 */
 	private function update_job_options_values( string $key, $job_id, array $type, array $default ): void {
-		$name   = $this->job_types_adapter->$key;
+		$name   = $this->job_types_adapter->{"get_name_job_$key"}();
 		$job_id = (int) $job_id;
 
 		$options = [
@@ -82,7 +82,6 @@ class Onboarding {
 			'mailaddresslog'       => sanitize_email( $default['mailaddresslog'] ),
 			'mailaddresssenderlog' => $default['mailaddresssenderlog'],
 			'mailerroronly'        => $default['mailerroronly'],
-			'archiveencryption'    => $default['archiveencryption'],
 			'archivename'          => $this->job_adapter->sanitize_file_name(
 				$this->option_adapter->normalize_archive_name(
 					$default['archivename'],

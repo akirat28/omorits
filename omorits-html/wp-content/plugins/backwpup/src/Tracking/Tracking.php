@@ -4,24 +4,14 @@ declare(strict_types=1);
 namespace WPMedia\BackWPup\Tracking;
 
 use WPMedia\BackWPup\Adapters\OptionAdapter;
-use WPMedia\Mixpanel\Optin;
-use WPMedia\Mixpanel\TrackingPlugin as MixpanelTracking;
+use WPMedia\BackWPup\Dependencies\WPMedia\Mixpanel\Optin;
+use WPMedia\BackWPup\Dependencies\WPMedia\Mixpanel\TrackingPlugin as MixpanelTracking;
 
-class Tracking {
-	/**
-	 * Optin instance.
-	 *
-	 * @var Optin
-	 */
-	private $optin;
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
 
-	/**
-	 * Mixpanel Tracking instance.
-	 *
-	 * @var MixpanelTracking
-	 */
-	private $mixpanel;
-
+class Tracking extends BaseTracking {
 	/**
 	 * Option Adapter instance.
 	 *
@@ -37,8 +27,7 @@ class Tracking {
 	 * @param OptionAdapter    $option_adapter Option Adapter instance.
 	 */
 	public function __construct( Optin $optin, MixpanelTracking $mixpanel, OptionAdapter $option_adapter ) {
-		$this->optin          = $optin;
-		$this->mixpanel       = $mixpanel;
+		parent::__construct( $optin, $mixpanel );
 		$this->option_adapter = $option_adapter;
 	}
 
@@ -100,12 +89,13 @@ class Tracking {
 		$user = wp_get_current_user();
 
 		$this->mixpanel->identify( $user->user_email );
+
+		$properties                  = $this->get_default_event_properties();
+		$properties['opt_in_status'] = (bool) $optin;
+
 		$this->mixpanel->track(
 			'WordPress Plugin Beta Opt-in Changed',
-			[
-				'context'       => 'wp_plugin',
-				'opt_in_status' => (bool) $optin,
-			]
+			$properties
 		);
 	}
 
@@ -127,7 +117,7 @@ class Tracking {
 
 		$this->mixpanel->track(
 			'Scheduled Backup Job Created',
-			$this->get_event_properties( $job, true )
+			array_merge( $this->get_default_event_properties(), $this->get_event_properties( $job, true ) )
 		);
 	}
 
@@ -151,33 +141,37 @@ class Tracking {
 
 		$this->mixpanel->track(
 			'Scheduled Backup Job Deleted',
-			$this->get_event_properties( $job )
+			array_merge( $this->get_default_event_properties(), $this->get_event_properties( $job ) )
 		);
 	}
 
 	/**
 	 * Track the start of a job.
 	 *
-	 * @param array $job The Job data.
+	 * @param array  $job The Job data.
+	 * @param string $trigger The backup trigger.
 	 *
 	 * @return void
 	 */
-	public function track_start_job( array $job ): void {
+	public function track_start_job( array $job, $trigger ): void {
 		if ( ! $this->optin->can_track() ) {
 			return;
 		}
 
-		$user  = wp_get_current_user();
-		$email = $user->user_email ?? $job['mailaddresslog'];
+		$user       = wp_get_current_user();
+		$email      = $user->user_email ?? $job['mailaddresslog'];
+		$properties = array_merge( $this->get_default_event_properties(), $this->get_backup_event_properties( $job ) );
 
 		$this->mixpanel->identify( $email );
 
+		$properties['backup_trigger'] = $trigger;
+
 		// @todo Refactor it when the Mixpanel library supports system capabilities.
 		$this->with_system_cap(
-				function () use ( $job ) {
+				function () use ( $job, $properties ) {
 					$this->mixpanel->track(
 					'Scheduled Backup Job Started',
-					$this->get_backup_event_properties( $job ),
+					$properties,
 					'bwu_mixpanel_send_event'
 					);
 				}
@@ -187,12 +181,14 @@ class Tracking {
 	/**
 	 * Track end of job.
 	 *
-	 * @param int   $job_id The job id.
-	 * @param array $job_details The status of the job.
+	 * @param int    $job_id The job id.
+	 * @param array  $job_details The status of the job.
+	 * @param string $trigger Backup trigger.
+	 * @param string $context Mixpanel context (wp_plugin or wp_plugin_mcp).
 	 *
 	 * @return void
 	 */
-	public function track_end_job( $job_id, array $job_details ): void {
+	public function track_end_job( $job_id, array $job_details, $trigger, string $context = 'wp_plugin' ): void {
 		if ( ! $this->optin->can_track() ) {
 			return;
 		}
@@ -204,7 +200,8 @@ class Tracking {
 		$this->mixpanel->identify( $email );
 		$status = true;
 
-		$properties = $this->get_backup_event_properties( $job, true );
+		$properties                   = array_merge( $this->get_default_event_properties( $context ), $this->get_backup_event_properties( $job, true ) );
+		$properties['backup_trigger'] = $trigger;
 
 		foreach ( $job_details as $job ) {
 			$properties[ 'storage_' . $job['storage'] ] = [
@@ -242,12 +239,10 @@ class Tracking {
 	 * @return array
 	 */
 	private function get_backup_event_properties( array $job, bool $included_job_completion = false ): array {
-		$backup_trigger = $job['activetype'];
-		$legacy_job     = ! empty( $job['legacy'] );
+		$legacy_job = ! empty( $job['legacy'] );
 
 		$properties = [
-			'backup_trigger' => $backup_trigger,
-			'legacy_job'     => $legacy_job,
+			'legacy_job' => $legacy_job,
 		];
 
 		if ( $included_job_completion ) {
@@ -271,7 +266,6 @@ class Tracking {
 		}
 
 		$properties = [
-			'context'                => 'wp_plugin',
 			'job_id'                 => $job['jobid'],
 			'storage'                => $job['destinations'],
 			'format'                 => $job['archiveformat'],
@@ -366,6 +360,31 @@ class Tracking {
 	}
 
 	/**
+	 * Track link clicked event.
+	 *
+	 * @param string $event The event name property.
+	 * @param array  $properties Additional event properties.
+	 *
+	 * @return void
+	 */
+	public function track_link_clicked( string $event, array $properties = [] ): void {
+		if ( ! $this->optin->can_track() ) {
+			return;
+		}
+
+		$user = wp_get_current_user();
+
+		$this->mixpanel->identify( $user->user_email );
+		// Merge default properties.
+		$properties = array_merge( $this->get_default_event_properties(), $properties );
+		// Track link clicked event.
+		$this->mixpanel->track(
+			$event,
+			$properties
+		);
+	}
+
+	/**
 	 * Run a callback with the system capability to send events.
 	 * The system capability is only granted to the callback and removed afterwards.
 	 * The capability is only granted if the current capability check is for sending events with no user (0) and to the capability bwu_mixpanel_send_event.
@@ -378,7 +397,7 @@ class Tracking {
 	 */
 	private function with_system_cap( callable $cb ) {
 		$grant_cap = static function ( $allcaps, $caps, $args ) {
-			if ( isset( $args[0], $args[1] ) && 'bwu_mixpanel_send_event' === $args[0] && 0 === (int) $args[1] ) {
+			if ( isset( $args[0], $args[1] ) && 'bwu_mixpanel_send_event' === $args[0] ) {
 				$allcaps['bwu_mixpanel_send_event'] = true;
 			}
 			return $allcaps;
@@ -390,5 +409,134 @@ class Tracking {
 		} finally {
 			remove_filter( 'user_has_cap', $grant_cap, 10 );
 		}
+	}
+
+	/**
+	 * Track support tool button displayed event.
+	 *
+	 * @return void
+	 */
+	public function track_support_tool_button_displayed(): void {
+		if ( ! $this->optin->can_track() ) {
+			return;
+		}
+
+		$user = wp_get_current_user();
+		if ( $user->exists() ) {
+			$this->mixpanel->identify( $user->user_email );
+		}
+
+		$this->mixpanel->track(
+			'Support button shown',
+			$this->get_default_event_properties()
+		);
+	}
+
+	/**
+	 * Track support tool button clicked event.
+	 *
+	 * @return void
+	 */
+	public function track_support_tool_button_clicked(): void {
+		if ( ! $this->optin->can_track() ) {
+			return;
+		}
+
+		$user = wp_get_current_user();
+		if ( $user->exists() ) {
+			$this->mixpanel->identify( $user->user_email );
+		}
+
+		$this->mixpanel->track(
+			'Support button clicked',
+			$this->get_default_event_properties()
+		);
+	}
+
+	/**
+	 * Track Expired banner shown.
+	 *
+	 * @param string $license_state The license state when the banner is shown.
+	 *
+	 * @return void
+	 */
+	public function track_expired_banner_shown( $license_state ): void {
+		if ( ! $this->optin->can_track() ) {
+			return;
+		}
+
+		$user = wp_get_current_user();
+
+		if ( $user->exists() ) {
+			$this->mixpanel->identify( $user->user_email );
+		}
+
+		$properties                  = $this->get_default_event_properties();
+		$properties['license_state'] = $license_state;
+
+		$this->mixpanel->track(
+			'Expired license update payment method banner shown',
+			$properties
+		);
+	}
+
+	/**
+	 * Track dashboard viewed event.
+	 *
+	 * @return void
+	 */
+	public function track_dashboard_viewed(): void {
+		if ( ! $this->optin->can_track() ) {
+			return;
+		}
+		$properties = $this->get_default_event_properties();
+		$user       = wp_get_current_user();
+		if ( $user->exists() ) {
+			$this->mixpanel->identify( $user->user_email );
+			$properties['user_id'] = $user->ID;
+		}
+
+		$this->mixpanel->track(
+			'Dashboard viewed',
+			$properties
+		);
+	}
+
+	/**
+	 * Track log opened event.
+	 *
+	 * @param string $error_message The error message associated with the log, if any.
+	 * @param int    $backup_id The ID of the backup.
+	 * @param int    $job_id The ID of the job.
+	 * @param bool   $job_completed Whether the job was completed or failed.
+	 *
+	 * @return void
+	 */
+	public function track_log_opened( $error_message, $backup_id, $job_id, $job_completed ): void {
+		if ( ! $this->optin->can_track() ) {
+			return;
+		}
+
+		$user = wp_get_current_user();
+
+		$properties = array_merge(
+			$this->get_default_event_properties(),
+			[
+				'backup_id'      => $backup_id,
+				'job_id'         => $job_id,
+				'job_completed'  => $job_completed,
+				'failure_reason' => $error_message,
+			]
+		);
+
+		if ( $user->exists() ) {
+			$this->mixpanel->identify( $user->user_email );
+			$properties['user_id'] = $user->ID;
+		}
+
+		$this->mixpanel->track(
+			'Backup log opened',
+			$properties
+		);
 	}
 }

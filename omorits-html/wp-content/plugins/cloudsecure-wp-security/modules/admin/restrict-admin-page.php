@@ -39,7 +39,7 @@ class CloudSecureWP_Admin_Restrict_Admin_Page extends CloudSecureWP_Admin_Common
 						break;
 
 					case 'restrict_admin_page_paths':
-						$tmp                 = stripslashes( sanitize_textarea_field( $_POST[ $key ] ?? '' ) );
+						$tmp                 = sanitize_textarea_field( wp_unslash( $_POST[ $key ] ?? '' ) );
 						$this->datas[ $key ] = $this->restrict_admin_page->text2array( $tmp );
 						break;
 				}
@@ -93,9 +93,8 @@ class CloudSecureWP_Admin_Restrict_Admin_Page extends CloudSecureWP_Admin_Common
 			<h1 class="title-block-title">管理画面アクセス制限</h1>
 		</div>
 		<div class="title-bottom-text">
-			管理画面にログインしていない接続元IPアドレスから管理ページ（/wp-admin/以降）にアクセスすると、404エラー（Not Found）を返します。<br />
-			24時間以上管理画面にログインしていない接続元IPアドレスが対象です。<br />
-			<strong>※この機能を使用するには「mod_rewrite」がサーバーにロードされている必要があります。</strong>
+			24時間以上ログインしていないアクセス元からの管理画面（/wp-admin/以降）へのアクセスを制限し、404エラー（Not Found）を表示します。<br />
+			※本機能を利用するには、「mod_rewrite」が有効になっている必要があります。
 		</div>
 		<?php
 	}

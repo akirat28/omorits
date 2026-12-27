@@ -371,6 +371,7 @@ abstract class Ai1wm_Database {
 	protected function get_old_replace_values_min_length() {
 		static $cached_result = null;
 
+		// Cache old replace values minimum length on first call
 		if ( $cached_result === null ) {
 			$cached_result = min( array_map( 'strlen', $this->get_old_replace_values() ) );
 		}
@@ -874,17 +875,14 @@ abstract class Ai1wm_Database {
 						// Get create view statement
 						$create_view = $this->get_create_view( $table_name );
 
-						// Replace create view quotes
-						$create_view = $this->replace_view_quotes( $create_view );
-
 						// Replace create view name
 						$create_view = $this->replace_view_name( $create_view, $table_name, $new_table_name );
 
 						// Replace create view identifiers
 						$create_view = $this->replace_view_identifiers( $create_view );
 
-						// Replace create view options
-						$create_view = $this->replace_view_options( $create_view );
+						// Replace create view attributes
+						$create_view = $this->replace_view_attributes( $create_view );
 
 						// Write create view statement
 						ai1wm_write( $file_handler, $create_view );
@@ -913,23 +911,8 @@ abstract class Ai1wm_Database {
 						// Get create table statement
 						$create_table = $this->get_create_table( $table_name );
 
-						// Replace create table quotes
-						$create_table = $this->replace_table_quotes( $create_table );
-
 						// Replace create table name
 						$create_table = $this->replace_table_name( $create_table, $table_name, $new_table_name );
-
-						// Replace create table comments
-						$create_table = $this->replace_table_comments( $create_table );
-
-						// Replace create table constraints
-						$create_table = $this->replace_table_constraints( $create_table );
-
-						// Replace create table options
-						$create_table = $this->replace_table_options( $create_table );
-
-						// Replace create table defaults
-						$create_table = $this->replace_table_defaults( $create_table );
 
 						// Write create table statement
 						ai1wm_write( $file_handler, $create_table );
@@ -1124,6 +1107,13 @@ abstract class Ai1wm_Database {
 
 			// Read database file line by line
 			while ( ( $line = fgets( $file_handler ) ) !== false ) {
+				// Skip comment lines between queries, like the dump header
+				if ( $query === null ) {
+					if ( $this->is_comment_query( $line ) ) {
+						continue;
+					}
+				}
+
 				$query .= $line;
 
 				// End of query
@@ -1134,19 +1124,40 @@ abstract class Ai1wm_Database {
 					if ( strlen( $query ) <= $max_allowed_packet ) {
 
 						// Replace table prefixes
-						$query = $this->replace_table_prefixes( $query );
+						$query = $this->replace_table_prefixes_in_query( $query );
 
 						// Skip table query
 						if ( $this->should_ignore_query( $query ) === false ) {
 
-							// Replace table collations
-							$query = $this->replace_table_collations( $query );
+							// Replace table parameters
+							if ( $this->is_create_table_query( $query ) ) {
 
-							// Replace table values
-							$query = $this->replace_table_values( $query );
+								// Replace create column types
+								$query = $this->replace_column_types( $query );
 
-							// Replace raw values
-							$query = $this->replace_raw_values( $query );
+								// Replace create column options
+								$query = $this->replace_column_options( $query );
+
+								// Replace create table comments
+								$query = $this->replace_table_comments( $query );
+
+								// Replace create table options
+								$query = $this->replace_table_options( $query );
+
+								// Replace create table constraints
+								$query = $this->replace_table_constraints( $query );
+
+								// Replace table collations
+								$query = $this->replace_table_collations( $query );
+
+							} else {
+
+								// Replace table values
+								$query = $this->replace_table_values( $query );
+
+								// Replace raw values
+								$query = $this->replace_raw_values( $query );
+							}
 
 							// Run SQL query
 							$this->query( $query );
@@ -1177,6 +1188,26 @@ abstract class Ai1wm_Database {
 								// Full-text searches are supported for MyISAM tables only.
 								// In MySQL 5.6 and up, they can also be used with InnoDB tables
 								$query = $this->replace_table_fulltext_indexes( $query );
+
+								// Run SQL query
+								$this->query( $query );
+							}
+
+							// Replace auto increment default values (SQLite)
+							if ( $this->errno() === 1067 ) {
+
+								// AUTO_INCREMENT columns can't have a default value
+								$query = $this->replace_auto_increment_defaults( $query );
+
+								// Run SQL query
+								$this->query( $query );
+							}
+
+							// Replace table default values (MySQL <= 8.0.12)
+							if ( $this->errno() === 1101 ) {
+
+								// TEXT and BLOB columns can't have a default value
+								$query = $this->replace_column_defaults( $query );
 
 								// Run SQL query
 								$this->query( $query );
@@ -1475,16 +1506,6 @@ abstract class Ai1wm_Database {
 	}
 
 	/**
-	 * Replace table quotes
-	 *
-	 * @param  string $input Table value
-	 * @return string
-	 */
-	protected function replace_table_quotes( $input ) {
-		return $input;
-	}
-
-	/**
 	 * Replace table name
 	 *
 	 * @param  string $input          Table value
@@ -1498,16 +1519,6 @@ abstract class Ai1wm_Database {
 			$input = substr_replace( $input, "`$new_table_name`", $position, strlen( "`$old_table_name`" ) );
 		}
 
-		return $input;
-	}
-
-	/**
-	 * Replace view quotes
-	 *
-	 * @param  string $input View value
-	 * @return string
-	 */
-	protected function replace_view_quotes( $input ) {
 		return $input;
 	}
 
@@ -1546,12 +1557,12 @@ abstract class Ai1wm_Database {
 	}
 
 	/**
-	 * Replace view options
+	 * Replace view attributes
 	 *
 	 * @param  string $input Table value
 	 * @return string
 	 */
-	protected function replace_view_options( $input ) {
+	protected function replace_view_attributes( $input ) {
 		return preg_replace( '/CREATE(.+?)VIEW/i', 'CREATE VIEW', $input );
 	}
 
@@ -1579,6 +1590,38 @@ abstract class Ai1wm_Database {
 		}
 
 		return str_ireplace( $search, $replace, $input );
+	}
+
+	/**
+	 * Replace table prefixes in SQL statement
+	 *
+	 * INSERT statements carry row data, so the prefix is replaced only in the table
+	 * name and at the start of values, where export places prefixed option names and
+	 * meta keys. Prefixes inside values are kept, so serialized data keeps its lengths.
+	 *
+	 * @param  string $input SQL statement
+	 * @return string
+	 */
+	protected function replace_table_prefixes_in_query( $input ) {
+		// Statements other than INSERT carry no row data, replace everywhere
+		if ( $this->is_insert_into_query( $input ) === false ) {
+			return $this->replace_table_prefixes( $input );
+		}
+
+		// Replace table name, it is always right after INSERT INTO `
+		$input = $this->replace_table_prefixes( $input, strlen( 'INSERT INTO `' ) );
+
+		// Replace column values only at their start, quotes inside values are always escaped as \'
+		$old_table_prefixes = $this->get_old_table_prefixes();
+		$new_table_prefixes = $this->get_new_table_prefixes();
+
+		// Keep the value if the new one could start as serialized data (a:, O:, N;), also after leading whitespace
+		$search = array();
+		for ( $i = 0; $i < count( $old_table_prefixes ); $i++ ) {
+			$search[] = "/(?<=[(,]')" . preg_quote( $old_table_prefixes[ $i ], '/' ) . '(?=[^\s:;\\\\][^:;])/i';
+		}
+
+		return preg_replace( $search, $new_table_prefixes, $input );
 	}
 
 	/**
@@ -1640,7 +1683,14 @@ abstract class Ai1wm_Database {
 		// Replace serialized values
 		foreach ( $this->get_old_replace_values() as $old_value ) {
 			if ( strpos( $input, $this->escape( $old_value ) ) !== false ) {
-				$input = preg_replace_callback( "/'(.*?)(?<!\\\\)'/S", array( $this, 'replace_table_values_callback' ), $input );
+				$multibyte = $this->multibyte_pattern();
+				if ( $multibyte !== '' ) {
+					$pattern = "/'((?:" . $multibyte . "|[^'\\\\\x80-\xff]++|\\\\.|[\x80-\xff])*+)'/sS";
+				} else {
+					$pattern = "/'((?:[^'\\\\]++|\\\\.)*+)'/sS";
+				}
+
+				$input = preg_replace_callback( $pattern, array( $this, 'replace_table_values_callback' ), $input );
 				break;
 			}
 		}
@@ -1724,6 +1774,37 @@ abstract class Ai1wm_Database {
 	}
 
 	/**
+	 * Drivers with a MySQL connection supply its active charset.
+	 *
+	 * @return string
+	 */
+	public function get_connection_charset() {
+		return '';
+	}
+
+	/**
+	 * Match whole characters in charsets where a trailing byte can be a backslash.
+	 * Consume other pairs too, since their second byte may look like a lead byte.
+	 *
+	 * @return string
+	 */
+	protected function multibyte_pattern() {
+		switch ( $this->get_connection_charset() ) {
+			case 'sjis':
+			case 'cp932':
+				return '[\x81-\x9f\xe0-\xfc][\x40-\x7e\x80-\xfc]';
+			case 'big5':
+				return '[\xa1-\xf9][\x40-\x7e\xa1-\xfe]';
+			case 'gbk':
+				return '[\x81-\xfe][\x40-\x7e\x80-\xfe]';
+			case 'gb18030':
+				return '[\x81-\xfe](?:[\x40-\x7e\x80-\xfe]|[0-9][\x81-\xfe][0-9])';
+		}
+
+		return '';
+	}
+
+	/**
 	 * Replace table values callback
 	 *
 	 * @param  array  $matches List of matches
@@ -1731,7 +1812,12 @@ abstract class Ai1wm_Database {
 	 */
 	protected function replace_table_values_callback( $matches ) {
 		// Unescape MySQL special characters
-		$matches[1] = Ai1wm_Database_Utility::unescape_mysql( $matches[1] );
+		$multibyte = $this->multibyte_pattern();
+		if ( $multibyte !== '' ) {
+			$matches[1] = preg_replace_callback( '/' . $multibyte . '(*SKIP)(*F)|\\\\./s', 'Ai1wm_Database_Utility::unescape_mysql_callback', $matches[1] );
+		} else {
+			$matches[1] = Ai1wm_Database_Utility::unescape_mysql( $matches[1] );
+		}
 
 		// Replace serialized values
 		if ( strlen( $matches[1] ) >= $this->get_old_replace_values_min_length() ) {
@@ -1739,38 +1825,9 @@ abstract class Ai1wm_Database {
 		}
 
 		// Escape MySQL special characters
-		$matches[1] = Ai1wm_Database_Utility::escape_mysql( $matches[1] );
+		$matches[1] = $this->escape( $matches[1] );
 
 		return "'" . $matches[1] . "'";
-	}
-
-	/**
-	 * Replace table collations
-	 *
-	 * @param  string $input SQL statement
-	 * @return string
-	 */
-	protected function replace_table_collations( $input ) {
-		static $search  = array();
-		static $replace = array();
-
-		// Replace table collations
-		if ( empty( $search ) || empty( $replace ) ) {
-			if ( ! $this->wpdb->has_cap( 'utf8mb4_520' ) ) {
-				if ( ! $this->wpdb->has_cap( 'utf8mb4' ) ) {
-					$search  = array( 'utf8mb4_0900_ai_ci', 'utf8mb4_unicode_520_ci', 'utf8mb4' );
-					$replace = array( 'utf8_unicode_ci', 'utf8_unicode_ci', 'utf8' );
-				} else {
-					$search  = array( 'utf8mb4_0900_ai_ci', 'utf8mb4_unicode_520_ci' );
-					$replace = array( 'utf8mb4_unicode_ci', 'utf8mb4_unicode_ci' );
-				}
-			} else {
-				$search  = array( 'utf8mb4_0900_ai_ci' );
-				$replace = array( 'utf8mb4_unicode_520_ci' );
-			}
-		}
-
-		return str_replace( $search, $replace, $input );
 	}
 
 	/**
@@ -1784,30 +1841,22 @@ abstract class Ai1wm_Database {
 	}
 
 	/**
-	 * Replace table comments
+	 * Get server version
 	 *
-	 * @param  string $input SQL statement
 	 * @return string
 	 */
-	protected function replace_table_comments( $input ) {
-		return preg_replace( '/\/\*(.+?)\*\//s', '', $input );
+	protected function server_version() {
+		return Ai1wm_Database_Utility::parse_server_version( $this->server_info() );
 	}
 
 	/**
-	 * Replace table constraints
+	 * Check whether input is comment query
 	 *
-	 * @param  string $input SQL statement
-	 * @return string
+	 * @param  string  $input SQL statement
+	 * @return boolean
 	 */
-	protected function replace_table_constraints( $input ) {
-		$pattern = array(
-			'/\s+CONSTRAINT(.+)REFERENCES(.+),/i',
-			'/,\s+CONSTRAINT(.+)REFERENCES(.+)/i',
-			'/\s+ON(.+)CONFLICT(.+)(ROLLBACK|ABORT|FAIL|IGNORE|REPLACE)/i',
-			'/\s+COLLATE(.+)(BINARY|NOCASE|RTRIM)/i',
-		);
-
-		return preg_replace( $pattern, '', $input );
+	protected function is_comment_query( $input ) {
+		return strpos( $input, '--' ) === 0;
 	}
 
 	/**
@@ -1894,10 +1943,14 @@ abstract class Ai1wm_Database {
 	 * Check whether input is INSERT INTO query
 	 *
 	 * @param  string  $input      SQL statement
-	 * @param  string  $table_name Table name (case insensitive)
+	 * @param  string  $table_name Table name (case insensitive), any table when not set
 	 * @return boolean
 	 */
-	protected function is_insert_into_query( $input, $table_name ) {
+	protected function is_insert_into_query( $input, $table_name = null ) {
+		if ( $table_name === null ) {
+			return stripos( $input, 'INSERT INTO' ) === 0;
+		}
+
 		return stripos( $input, sprintf( 'INSERT INTO `%s`', $table_name ) ) === 0;
 	}
 
@@ -1963,13 +2016,59 @@ abstract class Ai1wm_Database {
 	}
 
 	/**
-	 * Replace table definitions
+	 * Replace column types
+	 *
+	 * @param  string $input Column value
+	 * @return string
+	 */
+	protected function replace_column_types( $input ) {
+		$search  = array(
+			'/(?<!`)\bINET4\b(?!\s*\()/i',
+			'/(?<!`)\bINET6\b(?!\s*\()/i',
+			'/(?<!`)\bUUID\b(?!\s*\()/i',
+			'/(?<!`)\bXMLTYPE\b(?!\s*\()/i',
+			'/(?<!`)\bVECTOR\s*\(\s*\d+\s*\)/i',
+		);
+		$replace = array(
+			'VARCHAR(15)',
+			'VARCHAR(45)',
+			'CHAR(36)',
+			'LONGTEXT',
+			'BLOB',
+		);
+
+		return preg_replace( $search, $replace, $input );
+	}
+
+	/**
+	 * Replace column options
+	 *
+	 * @param  string $input Column value
+	 * @return string
+	 */
+	protected function replace_column_options( $input ) {
+		$search  = array(
+			'/AUTOINCREMENT/i',
+			'/ON\s+CONFLICT\s+(ROLLBACK|ABORT|FAIL|IGNORE|REPLACE)/i',
+			'/COLLATE\s+(BINARY|NOCASE|RTRIM)/i',
+		);
+		$replace = array(
+			'AUTO_INCREMENT',
+			'',
+			'',
+		);
+
+		return preg_replace( $search, $replace, $input );
+	}
+
+	/**
+	 * Replace table comments
 	 *
 	 * @param  string $input SQL statement
 	 * @return string
 	 */
-	protected function replace_table_defaults( $input ) {
-		return $input;
+	protected function replace_table_comments( $input ) {
+		return preg_replace( '/\/\*(.+?)\*\//s', '', $input );
 	}
 
 	/**
@@ -1980,24 +2079,23 @@ abstract class Ai1wm_Database {
 	 */
 	protected function replace_table_options( $input ) {
 		$search  = array(
-			'TYPE=InnoDB',
-			'TYPE=MyISAM',
-			'ENGINE=Aria',
-			'TRANSACTIONAL=0',
-			'TRANSACTIONAL=1',
-			'PAGE_CHECKSUM=0',
-			'PAGE_CHECKSUM=1',
-			'TABLE_CHECKSUM=0',
-			'TABLE_CHECKSUM=1',
-			'ROW_FORMAT=PAGE',
-			'ROW_FORMAT=FIXED',
-			'ROW_FORMAT=DYNAMIC',
-			'AUTOINCREMENT',
+			'/`?TYPE`?\s*=\s*\'?(\w+)\'?/i',
+			'/`?ENGINE`?\s*=\s*\'?Aria\'?/i',
+			'/`?TRANSACTIONAL`?\s*=\s*\'?\w+\'?/i',
+			'/`?PAGE_CHECKSUM`?\s*=\s*\'?\w+\'?/i',
+			'/`?TABLE_CHECKSUM`?\s*=\s*\'?\w+\'?/i',
+			'/`?ROW_FORMAT`?\s*=\s*\'?\w+\'?/i',
+			'/`?PAGE_COMPRESSED`?\s*=\s*\'?\w+\'?/i',
+			'/`?PAGE_COMPRESSION_LEVEL`?\s*=\s*\'?\w+\'?/i',
+			'/`?ENCRYPTED`?\s*=\s*\'?\w+\'?/i',
+			'/`?ENCRYPTION_KEY_ID`?\s*=\s*\'?\w+\'?/i',
+			'/(WITH|WITHOUT)\s+SYSTEM\s+VERSIONING/i',
+			'/,?\s*WITHOUT\s+ROWID/i',
+			'/,?\s*\bSTRICT\b(?=(?:\s*--[^\n]*)*\s*;?\s*$)/i',
 		);
 		$replace = array(
-			'ENGINE=InnoDB',
+			'ENGINE=$1',
 			'ENGINE=MyISAM',
-			'ENGINE=MyISAM',
 			'',
 			'',
 			'',
@@ -2007,10 +2105,175 @@ abstract class Ai1wm_Database {
 			'',
 			'',
 			'',
-			'AUTO_INCREMENT',
+			'',
+			'',
 		);
 
-		return str_ireplace( $search, $replace, $input );
+		return preg_replace( $search, $replace, $input );
+	}
+
+	/**
+	 * Replace auto increment default values
+	 *
+	 * MySQL rejects DEFAULT values on AUTO_INCREMENT columns (error 1067),
+	 * which raw SQLite DDL keeps, for example "ID" integer PRIMARY KEY AUTOINCREMENT NOT NULL DEFAULT 0.
+	 *
+	 * @param  string $input SQL statement
+	 * @return string
+	 */
+	protected function replace_auto_increment_defaults( $input ) {
+		$pattern = array(
+			"/(\s+(?:AUTO_INCREMENT)[^,]*?)\s+DEFAULT\s+(?:'[^']*'|[^\s,)]+)/i",
+		);
+
+		return preg_replace( $pattern, '$1', $input );
+	}
+
+	/**
+	 * Replace column default values
+	 *
+	 * MySQL < 8.0.13 rejects DEFAULT values on TEXT and BLOB columns (error 1101).
+	 *
+	 * @param  string $input SQL statement
+	 * @return string
+	 */
+	protected function replace_column_defaults( $input ) {
+		$pattern = array(
+			"/(\s+(?:TINYTEXT|TEXT|MEDIUMTEXT|LONGTEXT)[^,]*?)\s+DEFAULT\s+(?:'[^']*'|[^\s,)]+)/i",
+			"/(\s+(?:TINYBLOB|BLOB|MEDIUMBLOB|LONGBLOB)[^,]*?)\s+DEFAULT\s+(?:'[^']*'|[^\s,)]+)/i",
+		);
+
+		return preg_replace( $pattern, '$1', $input );
+	}
+
+	/**
+	 * Replace table constraints
+	 *
+	 * @param  string $input SQL statement
+	 * @return string
+	 */
+	protected function replace_table_constraints( $input ) {
+		$pattern = array(
+			'/\s+CONSTRAINT(.+)REFERENCES(.+),/i',
+			'/,\s+CONSTRAINT(.+)REFERENCES(.+)/i',
+		);
+
+		return preg_replace( $pattern, '', $input );
+	}
+
+	/**
+	 * Replace table collations
+	 *
+	 * @param  string $input SQL statement
+	 * @return string
+	 */
+	protected function replace_table_collations( $input ) {
+		static $search  = null;
+		static $replace = null;
+
+		// Cache table collations on first call
+		if ( is_null( $search ) || is_null( $replace ) ) {
+			$search  = array();
+			$replace = array();
+
+			// Downgrade MariaDB 10.10+ collations (e.g. utf8mb4_uca1400_ai_ci, utf8mb3_uca1400_nopad_as_cs).
+			// MariaDB and MySQL 8.0 versions overlap, so check the collation itself instead of the server version.
+			// The results are downgraded further by the rules below when needed.
+			if ( ! $this->get_collation( 'utf8mb4_uca1400_ai_ci' ) ) {
+
+				// Preserve trailing-space distinctions when MySQL 8 provides a NO PAD collation.
+				if ( $this->get_collation( 'utf8mb4_0900_ai_ci' ) ) {
+					$search[]  = '/utf8mb4_uca1400_\w*nopad_ai_ci\b/i';
+					$replace[] = 'utf8mb4_0900_ai_ci';
+
+					// NO PAD is stricter than PAD SPACE, so the PAD SPACE variant can map here too
+					if ( $this->get_collation( 'utf8mb4_0900_as_ci' ) ) {
+						$search[]  = '/utf8mb4_uca1400_\w*as_ci\b/i';
+						$replace[] = 'utf8mb4_0900_as_ci';
+					}
+
+					if ( $this->get_collation( 'utf8mb4_0900_as_cs' ) ) {
+						$search[]  = '/utf8mb4_uca1400_\w*(?:ai_cs|as_cs)\b/i';
+						$replace[] = 'utf8mb4_0900_as_cs';
+					}
+				}
+
+				// Preserve trailing-space distinctions when MariaDB provides a NO PAD collation
+				if ( $this->get_collation( 'utf8mb4_unicode_520_nopad_ci' ) ) {
+					$search[]  = '/utf8mb4_uca1400_\w*nopad_ai_ci\b/i';
+					$replace[] = 'utf8mb4_unicode_520_nopad_ci';
+				}
+
+				if ( $this->get_collation( 'utf8mb4_nopad_bin' ) ) {
+					$search[]  = '/utf8mb4_uca1400_\w*nopad_(?:as_ci|ai_cs|as_cs)\b/i';
+					$replace[] = 'utf8mb4_nopad_bin';
+				}
+
+				// Preserve case and accent distinctions with a binary fallback
+				$search[]  = '/utf8mb4_uca1400_\w*(?:as_ci|ai_cs|as_cs)\b/i';
+				$replace[] = 'utf8mb4_bin';
+
+				$search[]  = '/utf8mb3_uca1400_\w*(?:as_ci|ai_cs|as_cs)\b/i';
+				$replace[] = 'utf8mb3_bin';
+
+				$search[]  = '/utf8mb4_uca1400_\w+/i';
+				$replace[] = 'utf8mb4_unicode_520_ci';
+
+				$search[]  = '/utf8mb3_uca1400_\w+/i';
+				$replace[] = 'utf8mb3_unicode_ci';
+			}
+
+			// Downgrade MySQL 8.0+ collations
+			// MariaDB and MySQL 8.0 versions overlap, so check the collation itself instead of the server version
+			if ( ! $this->get_collation( 'utf8mb4_0900_ai_ci' ) ) {
+				$search[]  = '/utf8mb4_0900_ai_ci/i';
+				$replace[] = 'utf8mb4_unicode_520_ci';
+
+				$search[]  = '/utf8mb4_0900_as_ci/i';
+				$replace[] = 'utf8mb4_unicode_520_ci';
+
+				$search[]  = '/utf8mb4_0900_as_cs/i';
+				$replace[] = 'utf8mb4_unicode_520_ci';
+			}
+
+			// Downgrade MySQL 8.0+ charsets
+			if ( ! version_compare( $this->server_version(), '8.0', '>=' ) ) {
+				$search[]  = '/utf8mb3_unicode_ci/i';
+				$replace[] = 'utf8_unicode_ci';
+
+				$search[]  = '/utf8mb3_general_ci/i';
+				$replace[] = 'utf8_general_ci';
+
+				$search[]  = '/utf8mb3_bin/i';
+				$replace[] = 'utf8_bin';
+
+				$search[]  = '/utf8mb3/i';
+				$replace[] = 'utf8';
+			}
+
+			// Downgrade MySQL 5.6+ collations
+			if ( ! $this->wpdb->has_cap( 'utf8mb4_520' ) ) {
+				$search[]  = '/utf8mb4_unicode_520_ci/i';
+				$replace[] = 'utf8mb4_unicode_ci';
+			}
+
+			// Downgrade MySQL 5.5.3+ charsets
+			if ( ! $this->wpdb->has_cap( 'utf8mb4' ) ) {
+				$search[]  = '/utf8mb4_unicode_ci/i';
+				$replace[] = 'utf8_unicode_ci';
+
+				$search[]  = '/utf8mb4_general_ci/i';
+				$replace[] = 'utf8_general_ci';
+
+				$search[]  = '/utf8mb4_bin/i';
+				$replace[] = 'utf8_bin';
+
+				$search[]  = '/utf8mb4/i';
+				$replace[] = 'utf8';
+			}
+		}
+
+		return preg_replace( $search, $replace, $input );
 	}
 
 	/**
@@ -2023,8 +2286,18 @@ abstract class Ai1wm_Database {
 		$search  = array(
 			'ENGINE=MyISAM',
 			'ENGINE=Aria',
+			'ENGINE=S3',
+			'ENGINE=ColumnStore',
+			'ENGINE=Spider',
+			'ENGINE=CONNECT',
+			'ENGINE=Mroonga',
 		);
 		$replace = array(
+			'ENGINE=InnoDB',
+			'ENGINE=InnoDB',
+			'ENGINE=InnoDB',
+			'ENGINE=InnoDB',
+			'ENGINE=InnoDB',
 			'ENGINE=InnoDB',
 			'ENGINE=InnoDB',
 		);
@@ -2050,6 +2323,7 @@ abstract class Ai1wm_Database {
 
 		return str_ireplace( $search, $replace, $input );
 	}
+
 	/**
 	 * Replace table full-text indexes (MySQL <= 5.5)
 	 *
@@ -2117,6 +2391,11 @@ abstract class Ai1wm_Database {
 			case stripos( $column_type, 'mediumblob' ) === 0:
 			case stripos( $column_type, 'longblob' ) === 0:
 			case stripos( $column_type, 'blob' ) === 0:
+				// A bare "0x" is not valid SQL, so an empty binary value must be dumped as an empty string literal
+				if ( $input === '' ) {
+					return "''";
+				}
+
 				return '0x' . bin2hex( $input );
 
 			default:
@@ -2152,10 +2431,15 @@ abstract class Ai1wm_Database {
 	/**
 	 * Escape string input for MySQL query
 	 *
+	 * The dump is always written in MySQL syntax, so values are escaped as mysqli_real_escape_string() does.
+	 * Drivers with a MySQL connection override this with the native function, which knows the connection charset.
+	 *
 	 * @param  string $input String to escape
 	 * @return string
 	 */
-	abstract public function escape( $input );
+	public function escape( $input ) {
+		return Ai1wm_Database_Utility::escape_mysql( $input );
+	}
 
 	/**
 	 * Return the error code for the most recent function call

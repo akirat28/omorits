@@ -38,7 +38,10 @@ class Ai1wm_Database_Sqlite extends Ai1wm_Database {
 	 * @return boolean
 	 */
 	public function has_auto_increment( $table_name ) {
-		return stripos( $this->get_create_table( $table_name ), 'AUTOINCREMENT' ) !== false;
+		$create_table = $this->get_create_table( $table_name );
+
+		// SHOW CREATE TABLE returns MySQL AUTO_INCREMENT, while the raw SQLite DDL uses AUTOINCREMENT
+		return stripos( $create_table, 'AUTO_INCREMENT' ) !== false || stripos( $create_table, 'AUTOINCREMENT' ) !== false;
 	}
 
 	/**
@@ -125,16 +128,6 @@ class Ai1wm_Database_Sqlite extends Ai1wm_Database {
 	 */
 	public function query( $input ) {
 		return $this->wpdb->get_results( $input, ARRAY_A );
-	}
-
-	/**
-	 * Escape string input for SQLite query
-	 *
-	 * @param  string $input String to escape
-	 * @return string
-	 */
-	public function escape( $input ) {
-		return $this->wpdb->_real_escape( $input );
 	}
 
 	/**
@@ -228,19 +221,40 @@ class Ai1wm_Database_Sqlite extends Ai1wm_Database {
 		// Close result cursor
 		$this->free_result( $result );
 
-		// Get create table
+		// Get create view
 		if ( isset( $row['sql'] ) ) {
-			return $row['sql'];
+			return $this->replace_view_quotes( $row['sql'] );
 		}
 	}
 
 	/**
 	 * Get SQLite create table
 	 *
+	 * Prefers SHOW CREATE TABLE when the MySQL-on-SQLite driver is active, because it returns the original
+	 * MySQL column types (LONGTEXT, DATETIME, ...). The raw SQLite DDL declares every text column as TEXT,
+	 * which MySQL caps at 65,535 bytes, so values longer than that would be truncated on import.
+	 * Falls back to the raw SQLite DDL for older integration versions.
+	 *
 	 * @param  string $table_name Table name
 	 * @return string
 	 */
 	protected function get_create_table( $table_name ) {
+		// WP_MySQL_On_SQLite exists since integration 3.0.0, which also removed the legacy WP_SQLite_Translator.
+		// The legacy translator emits an empty column type for columns missing from its _mysql_data_types_cache table.
+		if ( class_exists( 'WP_MySQL_On_SQLite' ) ) {
+			$result = $this->query( "SHOW CREATE TABLE `{$table_name}`" );
+			$row    = $this->fetch_assoc( $result );
+
+			// Close result cursor
+			$this->free_result( $result );
+
+			// Get create table
+			if ( isset( $row['Create Table'] ) ) {
+				return $row['Create Table'];
+			}
+		}
+
+		// Get raw SQLite DDL
 		$result = $this->query( "SELECT `sql` FROM `sqlite_master` WHERE `name` = '{$table_name}'" );
 		$row    = $this->fetch_assoc( $result );
 
@@ -249,27 +263,14 @@ class Ai1wm_Database_Sqlite extends Ai1wm_Database {
 
 		// Get create table
 		if ( isset( $row['sql'] ) ) {
-			return $row['sql'];
+			return $this->replace_table_quotes( $row['sql'] );
 		}
 	}
 
 	/**
-	 * Replace table defaults
-	 *
-	 * @param  string $input SQL statement
-	 * @return string
-	 */
-	protected function replace_table_defaults( $input ) {
-		$pattern = array(
-			'/DEFAULT(\s+)(\d+)/i',
-			"/DEFAULT(\s+)'(.*?)'/i",
-		);
-
-		return preg_replace( $pattern, '', $input );
-	}
-
-	/**
 	 * Replace view quotes
+	 *
+	 * Raw SQLite DDL quotes identifiers as "name", which MySQL reads as a string literal.
 	 *
 	 * @param  string $input View value
 	 * @return string
@@ -280,6 +281,8 @@ class Ai1wm_Database_Sqlite extends Ai1wm_Database {
 
 	/**
 	 * Replace table quotes
+	 *
+	 * Raw SQLite DDL quotes identifiers as "name", which MySQL reads as a string literal.
 	 *
 	 * @param  string $input Table value
 	 * @return string

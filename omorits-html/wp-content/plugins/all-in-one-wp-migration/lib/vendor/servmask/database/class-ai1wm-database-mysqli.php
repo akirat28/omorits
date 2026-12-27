@@ -80,12 +80,27 @@ class Ai1wm_Database_Mysqli extends Ai1wm_Database {
 	}
 
 	/**
+	 * Return the charset used by the native escape function.
+	 *
+	 * @return string
+	 */
+	public function get_connection_charset() {
+		return mysqli_character_set_name( $this->wpdb->dbh );
+	}
+
+	/**
 	 * Escape string input for MySQL query
 	 *
 	 * @param  string $input String to escape
 	 * @return string
 	 */
 	public function escape( $input ) {
+		// mysqli_real_escape_string() leaves a gb18030 lead byte that does not start a character unescaped,
+		// so before a quote it takes the added backslash as its second byte and the quote ends the value
+		if ( $this->get_connection_charset() === 'gb18030' ) {
+			return Ai1wm_Database_Utility::escape_mysql_multibyte( $input, $this->multibyte_pattern() );
+		}
+
 		return mysqli_real_escape_string( $this->wpdb->dbh, $input );
 	}
 
@@ -113,7 +128,14 @@ class Ai1wm_Database_Mysqli extends Ai1wm_Database {
 	 * @return string
 	 */
 	public function server_info() {
-		return mysqli_get_server_info( $this->wpdb->dbh );
+		static $cached_result = null;
+
+		// Cache server info on first call
+		if ( $cached_result === null ) {
+			$cached_result = mysqli_get_server_info( $this->wpdb->dbh );
+		}
+
+		return $cached_result;
 	}
 
 	/**

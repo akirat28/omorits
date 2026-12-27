@@ -48,7 +48,7 @@ class Ai1wm_Export_Enumerate_Tables {
 		Ai1wm_Status::info( __( 'Gathering database tables...', 'all-in-one-wp-migration' ) );
 
 		// Get database client
-		$db_client = Ai1wm_Database_Utility::create_client();
+		$db_client = Ai1wm_Database_Utility::get_client();
 
 		// Include table prefixes
 		if ( ai1wm_table_prefix() ) {
@@ -78,7 +78,15 @@ class Ai1wm_Export_Enumerate_Tables {
 
 		// Include selected db tables
 		if ( isset( $params['options']['include_db_tables'] ) && ! empty( $params['included_db_tables'] ) ) {
+			// Fresh client without table prefix filters, lists all tables of the database
+			$all_tables = Ai1wm_Database_Utility::get_client()->get_tables();
+
 			foreach ( explode( ',', $params['included_db_tables'] )  as $table_name ) {
+				// Table names are used as SQL identifiers, so accept only names of tables that exist
+				if ( ! in_array( $table_name, $all_tables, true ) ) {
+					continue;
+				}
+
 				if ( ai1wm_putcsv( $tables_list, array( $table_name ) ) ) {
 					$total_tables_count++;
 				}

@@ -34,6 +34,7 @@ class BackWPup_Migrate {
 		}
 
 		self::migration_50_51( $old_version, $new_version );
+		self::migration_567_remove_easycron( $old_version, $new_version );
 
 		( new self() )->migrate_to_first_job( $old_version, $new_version );
 	}
@@ -47,7 +48,7 @@ class BackWPup_Migrate {
 	 *  @return void
 	 */
 	public function migrate_to_first_job( string $old_version, string $new_version ): void {
-		$jobs = get_site_option( 'backwpup_jobs', [] );
+		$jobs = BackWPup_Option::jobs_options();
 		// If job is corrupt or not properly formatted then bail early.
 		if ( ! is_array( $jobs ) ) {
 			return;
@@ -89,7 +90,8 @@ class BackWPup_Migrate {
 		// migrate encryption setting.
 		if ( $first_job_id && $file_job_id ) {
 			$use_encryption = (bool) BackWPup_Option::get( $file_job_id, 'archiveencryption', false );
-			BackWPup_Option::update( $first_job_id, 'archiveencryption', $use_encryption );
+
+			update_site_option( 'backwpup_archiveencryption', $use_encryption );
 		}
 	}
 
@@ -212,7 +214,7 @@ class BackWPup_Migrate {
 	 * @return void
 	 */
 	private static function convert_jobs( array $jobs_by_type ) {
-		update_site_option( 'backwpup_onboarding', false );
+		delete_site_option( 'backwpup_onboarding' );
 		$default_id_job_files    = get_site_option( Plugin::FILES_JOB_ID, BackWPup_Option::next_job_id() );
 		$default_id_job_database = (int) $default_id_job_files + 1;
 		update_site_option( Plugin::FILES_JOB_ID, $default_id_job_files );
@@ -234,7 +236,7 @@ class BackWPup_Migrate {
 				$jobs_by_type['files'][0],
 				$default_id_job_files,
 				'files',
-				BackWPup_JobTypes::$name_job_files
+				BackWPup_JobTypes::get_name_job_files()
 			);
 			BackWPup_Option::update( $default_id_job_files, 'type', BackWPup_JobTypes::$type_job_files );
 			$created_job['files'] = true;
@@ -248,7 +250,7 @@ class BackWPup_Migrate {
 				$jobs_by_type['database'][0],
 				$default_id_job_database,
 				'database',
-				BackWPup_JobTypes::$name_job_database
+				BackWPup_JobTypes::get_name_job_database()
 			);
 			BackWPup_Option::update( $default_id_job_database, 'type', BackWPup_JobTypes::$type_job_database );
 			$created_job['database'] = true;
@@ -260,7 +262,7 @@ class BackWPup_Migrate {
 		if ( $created_job['database'] && ! $created_job['files'] ) {
 			$duplicated_id = BackWPup_Job::duplicate_job( $default_id_job_database );
 			BackWPup_Option::update_job_id( $duplicated_id, $default_id_job_files );
-			BackWPup_Job::rename_job( $default_id_job_files, BackWPup_JobTypes::$name_job_files );
+			BackWPup_Job::rename_job( $default_id_job_files, BackWPup_JobTypes::get_name_job_files() );
 			BackWPup_Option::update( $default_id_job_files, 'type', BackWPup_JobTypes::$type_job_files );
 			BackWPup_Job::disable_job( $default_id_job_files );
 			BackWPup_Option::update_job_id( $default_id_job_database, $default_id_job_files + 1 );
@@ -272,7 +274,7 @@ class BackWPup_Migrate {
 		if ( $created_job['files'] && ! $created_job['database'] ) {
 			$duplicated_id = BackWPup_Job::duplicate_job( $default_id_job_files );
 			BackWPup_Option::update_job_id( $duplicated_id, $default_id_job_database );
-			BackWPup_Job::rename_job( $default_id_job_database, BackWPup_JobTypes::$name_job_database );
+			BackWPup_Job::rename_job( $default_id_job_database, BackWPup_JobTypes::get_name_job_database() );
 			BackWPup_Option::update( $default_id_job_database, 'type', BackWPup_JobTypes::$type_job_database );
 			BackWPup_Job::disable_job( $default_id_job_database );
 			update_site_option( Plugin::DATABASE_JOB_ID, $default_id_job_database );
@@ -338,6 +340,63 @@ class BackWPup_Migrate {
 					BackWPup_Option::update( $id, 'legacy', true );
 				}
 			}
+		}
+	}
+
+	/**
+	 * Migration logic for removing EasyCron support in 5.6.7+.
+	 *
+	 * @param string $old_version The old version of the plugin.
+	 * @param string $new_version The new version of the plugin.
+	 *
+	 * @return void
+	 */
+	public static function migration_567_remove_easycron( $old_version, $new_version ) {
+		if ( ! ( version_compare( $old_version, '5.6.7', '<' ) && version_compare( $new_version, '5.6.7', '>=' ) ) ) {
+			return;
+		}
+
+		$easycron_ids = [];
+
+		$site_easycron_id = get_site_option( 'backwpup_cfg_easycronjobid', '' );
+		if ( ! empty( $site_easycron_id ) ) {
+			$easycron_ids[] = $site_easycron_id;
+		}
+
+		$easycron_jobs = BackWPup_Option::get_job_ids( 'activetype', 'easycron' );
+		$job_ids       = BackWPup_Option::get_job_ids();
+
+		foreach ( $job_ids as $job_id ) {
+			$job_easycron_id = BackWPup_Option::get( $job_id, 'easycronjobid' );
+			if ( ! empty( $job_easycron_id ) ) {
+				$easycron_ids[] = $job_easycron_id;
+			}
+			BackWPup_Option::delete( $job_id, 'easycronjobid' );
+		}
+
+		foreach ( $easycron_jobs as $job_id ) {
+			BackWPup_Option::update( $job_id, 'activetype', 'wpcron' );
+			$cron_expression = BackWPup_Option::get( $job_id, 'cron' );
+			if ( ! empty( $cron_expression ) ) {
+				BackWPup_Job::schedule_job( $job_id );
+			}
+		}
+
+		$easycron_ids = array_unique( array_filter( $easycron_ids ) );
+		foreach ( $easycron_ids as $easycron_id ) {
+			delete_site_transient( 'backwpup_easycron_' . $easycron_id );
+			delete_transient( 'backwpup_easycron_' . $easycron_id );
+		}
+
+		$options_to_delete = [
+			'backwpup_cfg_easycronapikey',
+			'backwpup_cfg_easycronjobid',
+			'backwpup_easycron_update',
+		];
+
+		foreach ( $options_to_delete as $option ) {
+			delete_site_option( $option );
+			delete_option( $option );
 		}
 	}
 

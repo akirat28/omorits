@@ -1,10 +1,17 @@
 <?php
 /**
  * Restore Page.
+ *
+ * @package BackWPup
  */
 
-use function Inpsyde\BackWPup\Infrastructure\Restore\restore_container;
 use Inpsyde\BackWPup\Infrastructure\Restore\TemplateLoader;
+
+use function Inpsyde\BackWPup\Infrastructure\Restore\restore_container;
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
 
 /**
  * Class for BackWPup restore page.
@@ -25,8 +32,8 @@ class BackWPup_Page_Restore {
 		$restore_scripts_dir  = "{$dir}/vendor/inpsyde/backwpup-restore-shared/resources/js";
 		$suffix               = ( defined( 'SCRIPT_DEBUG' ) && SCRIPT_DEBUG ) ? '' : '.min';
 
-		// Vendor
-		wp_register_script( 'js-url', "{$path_js}/vendor/url.min.js", [ 'jquery' ], '', true );
+		// Vendor.
+		wp_register_script( 'js-url', "{$path_js}/vendor/url.min.js", [ 'jquery' ], BackWPup::get_plugin_data( 'Version' ), true );
 
 		wp_register_script(
 			'backwpup_functions',
@@ -201,6 +208,19 @@ class BackWPup_Page_Restore {
 		$template = new TemplateLoader( restore_container( null ) );
 		$template->load();
 
+		if ( ! \BackWPup::is_pro() ) {
+			$step = (int) ( filter_input( INPUT_GET, 'step', FILTER_SANITIZE_NUMBER_INT ) ?: 1 );
+			if ( 1 === $step ) {
+				add_action(
+					'backwpup_restore_before_main_content',
+					static function (): void {
+						\BackWPup\Utils\BackWPupHelpers::component( 'restore/upgrade-banner' );
+					},
+					20
+				);
+			}
+		}
+
 		backwpup_template( null, '/restore/index.php' );
 	}
 
@@ -211,7 +231,7 @@ class BackWPup_Page_Restore {
 		echo esc_html(
 			sanitize_text_field(
 				sprintf(
-				// Translators: $1 is the name of the plugin
+					// Translators: $1 is the name of the plugin.
 					esc_html__( '%s &rsaquo; Restore', 'backwpup' ),
 					BackWPup::get_plugin_data( 'name' )
 				)

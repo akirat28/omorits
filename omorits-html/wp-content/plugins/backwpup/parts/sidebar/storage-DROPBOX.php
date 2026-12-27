@@ -1,6 +1,11 @@
 <?php
 use BackWPup\Utils\BackWPupHelpers;
 use WPMedia\BackWPup\Plugin\Plugin;
+
+if ( ! defined( 'ABSPATH' ) ) {
+    exit;
+}
+
 $job_id = $job_id ?? null;
 BackWPupHelpers::component("closable-heading", [
   'title' => __("Dropbox Settings", 'backwpup'),
@@ -16,9 +21,9 @@ $dropboxdir = BackWPup_Option::get($job_id, 'dropboxdir', trailingslashit(saniti
 $dropboxmaxbackups = BackWPup_Option::get($job_id, 'dropboxmaxbackups', 15);
 
 $dropbox = new BackWPup_Destination_Dropbox_API('dropbox');
-$dropbox_auth_url = $dropbox->oAuthAuthorize();
+$dropbox_auth_url = $dropbox->o_auth_authorize();
 $dropbox = new BackWPup_Destination_Dropbox_API('sandbox');
-$sandbox_auth_url = $dropbox->oAuthAuthorize();
+$sandbox_auth_url = $dropbox->o_auth_authorize();
 
 $dropboxtoken = BackWPup_Option::get($job_id, 'dropboxtoken', []);
 ?>
@@ -69,7 +74,7 @@ $dropboxtoken = BackWPup_Option::get($job_id, 'dropboxtoken', []);
     ?>
 
     <p class="px-2 font-light text-xs">
-      <?php _e("Specify a subfolder where your backup archives will be stored. If you use the App option from above, this folder will be created inside of Apps/BackWPup. Otherwise it will be created at the root of your Dropbox. Already exisiting folders with the same name will not be overriden.", 'backwpup'); ?>
+      <?php esc_html_e("Specify a subfolder where your backup archives will be stored. If you use the App option from above, this folder will be created inside of Apps/BackWPup. Otherwise it will be created at the root of your Dropbox. Already exisiting folders with the same name will not be overriden.", 'backwpup'); ?>
     </p>
 
     <?php
@@ -77,10 +82,9 @@ $dropboxtoken = BackWPup_Option::get($job_id, 'dropboxtoken', []);
       "name" => "dropboxmaxbackups",
       "identifier" => "dropboxmaxbackups",
       "type" => "number",
-      "min" => 1,
+      "min" => 0,
       "label" => __("Max backups to retain", 'backwpup'),
       "value" => $dropboxmaxbackups,
-      "required" => true,
     ]);
     ?>
 
@@ -88,7 +92,7 @@ $dropboxtoken = BackWPup_Option::get($job_id, 'dropboxtoken', []);
     BackWPupHelpers::component("alerts/info", [
       "type" => "alert",
       "font" => "xs",
-      "content" => __("When this limit is exceeded, the oldest backup will be deleted.", 'backwpup'),
+      "content" => __("Limits the number of stored backups. When exceeded, the oldest backup is removed. Setting this to 0 keeps unlimited backups and may increase storage usage.", 'backwpup'),
     ]);
     ?>
   </div>

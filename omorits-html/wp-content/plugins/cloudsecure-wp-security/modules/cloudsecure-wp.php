@@ -15,10 +15,13 @@ require_once __DIR__ . '/restrict-admin-page.php';
 require_once __DIR__ . '/disable-xmlrpc.php';
 require_once __DIR__ . '/disable-author-query.php';
 require_once __DIR__ . '/disable-restapi.php';
+require_once __DIR__ . '/protect-rest-batch.php';
+require_once __DIR__ . '/protect-template-traversal.php';
 require_once __DIR__ . '/update-notice.php';
 require_once __DIR__ . '/captcha.php';
 require_once __DIR__ . '/../really-simple-captcha/really-simple-captcha.php';
 require_once __DIR__ . '/lib/class-time-based-one-time-password.php';
+require_once __DIR__ . '/lib/class-recovery-codes.php';
 require_once __DIR__ . '/login-log.php';
 require_once __DIR__ . '/two-factor-authentication.php';
 require_once __DIR__ . '/server-error-notification.php';
@@ -39,6 +42,8 @@ class CloudSecureWP extends CloudSecureWP_Common {
 	private $disable_xmlrpc;
 	private $disable_author_query;
 	private $disable_restapi;
+	private $protect_rest_batch;
+	private $protect_template_traversal;
 	private $update_notice;
 	private $captcha;
 	private $login_log;
@@ -59,10 +64,12 @@ class CloudSecureWP extends CloudSecureWP_Common {
 		$this->disable_xmlrpc             = new CloudSecureWP_Disable_XMLRPC( $info, $this->config, $this->htaccess );
 		$this->disable_author_query       = new CloudSecureWP_Disable_Author_Query( $info, $this->config );
 		$this->disable_restapi            = new CloudSecureWP_Disable_RESTAPI( $info, $this->config );
+		$this->protect_rest_batch         = new CloudSecureWP_Protect_REST_Batch( $info );
+		$this->protect_template_traversal = new CloudSecureWP_Protect_Template_Traversal( $info );
 		$this->update_notice              = new CloudSecureWP_Update_Notice( $info, $this->config );
 		$this->captcha                    = new CloudSecureWP_CAPTCHA( $info, $this->config );
 		$this->login_log                  = new CloudSecureWP_Login_Log( $info, $this->config, $this->disable_login );
-		$this->two_factor_authentication  = new CloudSecureWP_Two_Factor_Authentication( $info, $this->config, $this->disable_login );
+		$this->two_factor_authentication  = new CloudSecureWP_Two_Factor_Authentication( $info, $this->config, $this->disable_login, $this->login_log, $this->disable_xmlrpc );
 		$this->server_error_notification  = new CloudSecureWP_Server_Error_Notification( $info, $this->config );
 		$this->waf                        = new CloudSecureWP_Waf( $info, $this->config );
 		$this->disable_access_system_file = new CloudSecureWP_Disable_Access_System_File( $info, $this->config );
@@ -132,7 +139,9 @@ class CloudSecureWP extends CloudSecureWP_Common {
 			}
 		} else {
 			if ( $this->waf->is_enabled() ) {
-				add_action( 'plugins_loaded', array( $this->waf, 'waf' ), 10 );
+				// WP Mail SMTP等が優先度10でメール処理を初期化した後にWAFを実行する。
+				// ログインURL変更とシステム設定ファイルアクセス防止はWAFとの相対順序を維持する。
+				add_action( 'plugins_loaded', array( $this->waf, 'waf' ), 11 );
 			}
 
 			if ( $this->server_error_notification->is_enabled() ) {
@@ -140,12 +149,15 @@ class CloudSecureWP extends CloudSecureWP_Common {
 			}
 
 			if ( $this->disable_access_system_file->is_enabled() ) {
-				add_action( 'plugins_loaded', array( $this->disable_access_system_file, 'init' ), 10 );
+				add_action( 'plugins_loaded', array( $this->disable_access_system_file, 'init' ), 12 );
 			}
 
 			add_action( 'wp_login', array( $this->login_log, 'wp_login' ), 1, 1 );
+			add_action( 'wp_login', array( $this->two_factor_authentication, 'cleanup_expired_sessions' ), 2, 0 );
+			add_action( 'deleted_user', array( $this->two_factor_authentication, 'delete_login_setup_request' ), 10, 1 );
+			add_action( 'profile_update', array( $this->two_factor_authentication, 'delete_login_setup_request_on_account_change' ), 10, 2 );
 			add_action( 'xmlrpc_call', array( $this->login_log, 'xmlrpc_call' ), 10 );
-			add_action( 'wp_login_failed', array( $this->login_log, 'wp_login_failed' ), 20, 1 );
+			add_action( 'wp_login_failed', array( $this->login_log, 'wp_login_failed' ), 20, 2 );
 
 			if ( $this->login_notification->is_enabled() ) {
 				add_action( 'wp_login', array( $this->login_notification, 'notification' ), 10, 2 );
@@ -154,13 +166,13 @@ class CloudSecureWP extends CloudSecureWP_Common {
 			if ( $this->disable_login->is_enabled() ) {
 				add_filter( 'shake_error_codes', array( $this->disable_login, 'shake_error_codes' ) );
 				add_filter( 'authenticate', array( $this->disable_login, 'authenticate' ), 99, 3 );
-				add_action( 'wp_login_failed', array( $this->disable_login, 'wp_login_failed' ), 10, 1 );
+				add_action( 'wp_login_failed', array( $this->disable_login, 'wp_login_failed' ), 10, 2 );
 			}
 
 			if ( $this->rename_login_page->is_enabled() ) {
 				if ( $this->htaccess->setting_tag_exists( $this->rename_login_page->get_feature_key() ) ) {
 					remove_action( 'template_redirect', 'wp_redirect_admin_locations', 1000 );
-					add_action( 'plugins_loaded', array( $this->rename_login_page, 'wp_register_404' ), 10 );
+					add_action( 'plugins_loaded', array( $this->rename_login_page, 'wp_register_404' ), 11 );
 					add_filter( 'login_init', array( $this->rename_login_page, 'login_init' ), 10, 2 );
 					add_filter( 'site_url', array( $this->rename_login_page, 'site_url' ), 10, 4 );
 					add_filter( 'network_site_url', array( $this->rename_login_page, 'network_site_url' ), 10, 3 );
@@ -219,11 +231,21 @@ class CloudSecureWP extends CloudSecureWP_Common {
 			}
 
 			if ( $this->disable_author_query->is_enabled() ) {
-				add_action( 'init', array( $this->disable_author_query, 'init' ) );
+				add_action( 'pre_get_posts', array( $this->disable_author_query, 'pre_get_posts' ) );
+			}
+
+			// wp2shell（CVE-2026-63030）緩和パッチ: 編集権限を持たない /batch/v1 アクセスを常時拒否（設定なし・類似機能より先に評価）
+			add_filter( 'rest_pre_dispatch', array( $this->protect_rest_batch, 'rest_pre_dispatch' ), 98, 3 );
+
+			// テンプレート候補トラバーサル緩和パッチ: 優先度1で除外し、PHP_INT_MAX で解決先を再検査する
+			foreach ( CloudSecureWP_Protect_Template_Traversal::TEMPLATE_TYPES as $template_type ) {
+				$template_hierarchy_hook = "{$template_type}_template_hierarchy";
+				add_filter( $template_hierarchy_hook, array( $this->protect_template_traversal, 'template_hierarchy' ), 1, 1 );
+				add_filter( $template_hierarchy_hook, array( $this->protect_template_traversal, 'template_hierarchy_final' ), PHP_INT_MAX, 1 );
 			}
 
 			if ( $this->disable_restapi->is_enabled() ) {
-				add_filter( 'rest_pre_dispatch', array( $this->disable_restapi, 'rest_pre_dispatch' ), 10, 3 );
+				add_filter( 'rest_pre_dispatch', array( $this->disable_restapi, 'rest_pre_dispatch' ), 99, 3 );
 			}
 
 			if ( $this->update_notice->is_enabled() ) {
@@ -243,11 +265,12 @@ class CloudSecureWP extends CloudSecureWP_Common {
 					add_action( 'comment_form_logged_in_after', array( $this->captcha, 'comment_form_default_fields' ), 1 );
 					add_action( 'comment_form_after_fields', array( $this->captcha, 'comment_form_default_fields' ) );
 					add_filter( 'preprocess_comment', array( $this->captcha, 'preprocess_comment' ) );
+					add_action( 'wp_footer', array( $this->captcha, 'comment_captcha_reload_script' ) );
 				}
 
 				if ( $this->captcha->is_lost_password_form_enabled() ) {
 					add_filter( 'lostpassword_form', array( $this->captcha, 'lostpassword_form' ) );
-					add_filter( 'allow_password_reset', array( $this->captcha, 'allow_password_reset' ), 10, 2 );
+					add_action( 'lostpassword_post', array( $this->captcha, 'lostpassword_post' ) );
 				}
 
 				if ( $this->captcha->is_register_form_enabled() ) {
@@ -256,15 +279,52 @@ class CloudSecureWP extends CloudSecureWP_Common {
 				}
 			}
 
-			if ( $this->two_factor_authentication->is_enabled() && 'xmlrpc.php' !== basename( $_SERVER['SCRIPT_NAME'] ) && ! is_admin() ) {
-				add_filter( 'authenticate', array( $this->two_factor_authentication, 'decode_base64_credentials' ), 0, 3 );
-				add_action( 'wp_login', array( $this->two_factor_authentication, 'wp_login' ), 0, 2 );
+			if ( $this->two_factor_authentication->is_enabled() ) {
+				// 2段階認証のAJAXハンドラー
+				add_action( 'wp_ajax_cloudsecurewp_generate_key', array( $this->two_factor_authentication, 'ajax_generate_key' ) );
+				add_action( 'wp_ajax_cloudsecurewp_generate_key_and_send_email', array( $this->two_factor_authentication, 'ajax_generate_key_and_send_email' ) );
+				add_action( 'wp_ajax_cloudsecurewp_verify_auth_code', array( $this->two_factor_authentication, 'ajax_verify_auth_code' ) );
+				add_action( 'wp_ajax_cloudsecurewp_generate_recovery_codes', array( $this->two_factor_authentication, 'ajax_generate_recovery_codes' ) );
+				add_action( 'wp_ajax_cloudsecurewp_reset_registration', array( $this->two_factor_authentication, 'ajax_reset_registration' ) );
+
+				if ( is_admin() ) {
+					add_action( 'admin_notices', array( $this->two_factor_authentication, 'admin_notice_registration_reset' ) );
+				}
+			}
+
+			if ( $this->two_factor_authentication->is_enabled() && 'xmlrpc.php' !== basename( sanitize_text_field( $_SERVER['SCRIPT_NAME'] ) ) && ! is_admin() ) {
+				// エラーメッセージ表示
+				add_filter( 'wp_login_errors', array( $this->two_factor_authentication, 'filter_login_errors' ), 10, 1 );
+				// id・passの認証
+				add_filter( 'authenticate', array( $this->two_factor_authentication, 'two_factor_disable_login_check' ), 100, 3 );
+				add_action( 'wp_authenticate', array( $this->two_factor_authentication, 'mark_signon_started' ), 10, 0 );
+				add_filter( 'authenticate', array( $this->two_factor_authentication, 'block_auth_cookies_for_2fa_user' ), PHP_INT_MAX, 3 );
+				add_action( 'set_auth_cookie', array( $this->two_factor_authentication, 'collect_auth_cookie_tokens' ), 10, 1 );
+				add_action( 'set_logged_in_cookie', array( $this->two_factor_authentication, 'collect_auth_cookie_tokens' ), 10, 1 );
+				add_action( 'wp_login', array( $this->two_factor_authentication, 'maybe_show_two_factor_login' ), 0, 2 );
+				// 2FAコードの認証
+				add_action( 'login_form_cloudsecurewp_validate_2fa', array( $this->two_factor_authentication, 'validate_two_factor_login' ) );
+				// 必須で未設定のユーザーの、メールでの本人確認とログイン画面の中での設定
+				add_action( 'login_form_cloudsecurewp_2fa_setup', array( $this->two_factor_authentication, 'handle_login_setup' ) );
+				add_filter( 'login_message', array( $this->two_factor_authentication, 'filter_login_setup_message' ), 10, 1 );
+				// ログインエラーメッセージ統一（優先度10）の後に、設定用リンクの期限切れの案内へ差し替える
+				add_filter( 'login_errors', array( $this->two_factor_authentication, 'restore_setup_expired_message' ), 11, 1 );
 				add_action( 'wp_login', array( $this->two_factor_authentication, 'redirect_if_not_two_factor_authentication_registered' ), 10, 2 );
+			}
+
+			if ( $this->two_factor_authentication->is_enabled() && $this->two_factor_authentication->is_xmlrpc_login_denied() && 'xmlrpc.php' === basename( sanitize_text_field( $_SERVER['SCRIPT_NAME'] ) ) ) {
+				add_filter( 'authenticate', array( $this->two_factor_authentication, 'deny_xmlrpc_authentication' ), 50, 3 );
 			}
 
 			if ( $this->two_factor_authentication->is_enabled() && is_admin() && current_user_can( 'administrator' ) ) {
 				add_filter( 'manage_users_columns', array( $this->two_factor_authentication, 'add_2factor_state_2user_list' ) );
 				add_action( 'manage_users_custom_column', array( $this->two_factor_authentication, 'show_2factor_state_2user_list' ), 10, 3 );
+				// 管理者による、ユーザーの2段階認証の登録情報の削除
+				$two_factor_user_list = $this->two_factor_authentication->get_user_list();
+				add_action( 'admin_post_cloudsecurewp_delete_2fa_registration', array( $two_factor_user_list, 'handle_delete' ) );
+				add_action( 'admin_notices', array( $two_factor_user_list, 'admin_notices' ) );
+				add_action( 'admin_footer-users.php', array( $two_factor_user_list, 'print_modal' ) );
+				add_filter( 'removable_query_args', array( $two_factor_user_list, 'removable_query_args' ) );
 			}
 		}
 
@@ -274,6 +334,9 @@ class CloudSecureWP extends CloudSecureWP_Common {
 			}
 
 			$this->update();
+
+			add_action( 'admin_notices', array( $this->two_factor_authentication, 'admin_notice_148_xmlrpc' ), 1, 0 );
+			add_action( 'wp_ajax_cloudsecurewp_dismiss_notice_148', array( $this->two_factor_authentication, 'ajax_dismiss_notice_148' ) );
 
 			add_action( 'admin_menu', array( $this, 'admin_menu' ) );
 		}
@@ -341,19 +404,20 @@ class CloudSecureWP extends CloudSecureWP_Common {
 		add_submenu_page( $slug, 'ログインエラーメッセージ統一', 'ログインエラーメッセージ統一', 'manage_options', $slug . '_unify_messages', array( $this, 'm_unify_messages' ) );
 		add_submenu_page( $slug, '2段階認証', '2段階認証', 'manage_options', $slug . '_two_factor_authentication', array( $this, 'm_two_factor_authentication' ) );
 		add_submenu_page( $slug, '画像認証追加', '画像認証追加', 'manage_options', $slug . '_captcha', array( $this, 'm_captcha' ) );
-		add_submenu_page( $slug, '管理画面アクセス制限', '管理画面アクセス制限', 'manage_options', $slug . '_restrict_admin_page', array( $this, 'm_restrict_admin_page' ) );
-		add_submenu_page( $slug, '設定ファイルアクセス防止', '設定ファイルアクセス防止', 'manage_options', $slug . '_disable_access_system_file', array( $this, 'm_disable_access_system_file' ) );
 		add_submenu_page( $slug, 'ユーザー名漏えい防止', 'ユーザー名漏えい防止', 'manage_options', $slug . '_disable_author_query', array( $this, 'm_disable_author_query' ) );
 		add_submenu_page( $slug, 'XML-RPC無効化', 'XML-RPC無効化', 'manage_options', $slug . '_disable_xmlrpc', array( $this, 'm_disable_xmlrpc' ) );
 		add_submenu_page( $slug, 'REST API無効化', 'REST API無効化', 'manage_options', $slug . '_disable_restapi', array( $this, 'm_disable_restapi' ) );
+		add_submenu_page( $slug, '管理画面アクセス制限', '管理画面アクセス制限', 'manage_options', $slug . '_restrict_admin_page', array( $this, 'm_restrict_admin_page' ) );
+		add_submenu_page( $slug, '設定ファイルアクセス防止', '設定ファイルアクセス防止', 'manage_options', $slug . '_disable_access_system_file', array( $this, 'm_disable_access_system_file' ) );
 		add_submenu_page( $slug, 'シンプルWAF', 'シンプルWAF', 'manage_options', $slug . '_waf', array( $this, 'm_waf' ) );
 		add_submenu_page( $slug, 'ログイン通知', 'ログイン通知', 'manage_options', $slug . '_login_notification', array( $this, 'm_login_notification' ) );
 		add_submenu_page( $slug, 'アップデート通知', 'アップデート通知', 'manage_options', $slug . '_update_notification', array( $this, 'm_update_notice' ) );
 		add_submenu_page( $slug, 'サーバーエラー通知', 'サーバーエラー通知', 'manage_options', $slug . '_server_error_notification', array( $this, 'm_server_error_notification' ) );
 		add_submenu_page( $slug, 'ログイン履歴', 'ログイン履歴', 'manage_options', $slug . '_login_log', array( $this, 'm_login_log' ) );
 
-		if ( $this->two_factor_authentication->is_enabled_on_screen() ) {
-			add_menu_page( 'デバイス登録', '2段階認証', 'read', $slug . '_two_factor_authentication_registration', array( $this, 'm_two_factor_authentication_registration' ), 'dashicons-lock', 72 );
+		if ( $this->two_factor_authentication->is_enabled_on_screen() && $this->two_factor_authentication->can_view_registration_on_screen( wp_get_current_user() ) ) {
+			$hook = add_menu_page( '2段階認証の設定', '2段階認証の設定', 'read', $slug . '_two_factor_authentication_registration', array( $this, 'm_two_factor_authentication_registration' ), 'dashicons-lock', 72 );
+			add_action( 'load-' . $hook, array( $this, 'guard_two_factor_authentication_registration' ) );
 		}
 	}
 
@@ -517,6 +581,17 @@ class CloudSecureWP extends CloudSecureWP_Common {
 	}
 
 	/**
+	 * load-{hook} アクション: 2段階認証の設定画面を表示できるユーザーかを、出力の前に確認
+	 *
+	 * @return void
+	 */
+	public function guard_two_factor_authentication_registration(): void {
+		if ( ! $this->two_factor_authentication->is_enabled() || ! $this->two_factor_authentication->can_view_registration( wp_get_current_user() ) ) {
+			wp_die( 'この画面を表示する権限がありません。', '', array( 'response' => 403 ) );
+		}
+	}
+
+	/**
 	 * サーバーエラー通知
 	 *
 	 * @return void
@@ -672,6 +747,36 @@ class CloudSecureWP extends CloudSecureWP_Common {
 		if ( version_compare( $old_version, '1.3.7' ) < 0 ) {
 			$this->waf->activate();
 			$this->server_error_notification->activate();
+		}
+
+		if ( version_compare( $old_version, '1.3.24' ) < 0 ) {
+			$this->htaccess->reorganize_plugin_settings_blocks();
+		}
+
+		if ( version_compare( $old_version, '1.4.0' ) < 0 ) {
+			$this->two_factor_authentication->setup_2fa_tables();
+		}
+
+		if ( version_compare( $old_version, '1.4.6' ) < 0 ) {
+			$this->two_factor_authentication->migrate_recovery_codes_to_json();
+		}
+
+		if ( version_compare( $old_version, '1.4.8' ) < 0 ) {
+			$this->two_factor_authentication->migrate_xmlrpc_login_default();
+			$this->two_factor_authentication->send_update_notice();
+		}
+
+		if ( version_compare( $old_version, '1.4.10' ) < 0 ) {
+			$this->two_factor_authentication->migrate_2fa_setup_secret_transient_keys();
+			$this->two_factor_authentication->migrate_2fa_user_data();
+		}
+
+		if ( version_compare( $old_version, '1.4.12' ) < 0 ) {
+			$this->waf->migrate_waf_backtrack_error_default();
+		}
+
+		if ( version_compare( $old_version, '1.4.20' ) < 0 ) {
+			add_action( 'init', array( $this->two_factor_authentication, 'initialize_roles_option' ) );
 		}
 
 		$this->config->set( 'version', $now_version );

@@ -1,6 +1,10 @@
 <?php
 use BackWPup\Utils\BackWPupHelpers;
 
+if ( ! defined( 'ABSPATH' ) ) {
+    exit;
+}
+
 /**
  * @var array $job Job information
  */
@@ -11,14 +15,21 @@ $is_cron_active    = BackWPup_Option::get( $job_id, 'activetype' );
 $is_active         = ! empty( $is_cron_active );
 $next_backup_label = __( 'No backup scheduled', 'backwpup' ); // Default label.
 $tooltip_text      = __( 'Enable', 'backwpup' );
-if ( $is_active ) {
+
+if( $is_active && 'link' !== $is_cron_active ) {
 	$cron_next = BackWPup_Cron::cron_next( BackWPup_Option::get( $job_id, 'cron' ) );
 
 	$next_backup_label = sprintf(
+		// translators: 1: Date. 2: Time.
 		__( '%1$s at %2$s', 'backwpup' ),
 		wp_date( get_option( 'date_format' ), $cron_next ),
 		wp_date( get_option( 'time_format' ), $cron_next )
 	);
+}
+if( 'link' === $is_cron_active ) {
+	$next_backup_label = __( 'External link', 'backwpup' );
+}
+if ( $is_active ) {
 	$tooltip_text      = __( 'Disable', 'backwpup' );
 }
 
@@ -36,10 +47,9 @@ if ( BackWPup_JobTypes::$type_job_database === $job_type ) {
 	$icon      = 'file-alt';
 }
 ?>
-<div class="flex-1 p-8 bg-white rounded-lg flex flex-col relative backwpup-job-card
-backwpup-job-<?php echo esc_attr( $data_type ); ?> h-[200px]" id="<?php echo esc_attr( 'backwpup-' . $job_id . '-options' ); ?>">
+<div class="flex-1 p-4 sm:p-8 bg-white rounded-lg flex flex-col relative backwpup-job-card backwpup-job-<?php echo esc_attr( $data_type ); ?>" id="<?php echo esc_attr( 'backwpup-' . $job_id . '-options' ); ?>">
 
-    <div class="mb-2 flex items-center gap-4">
+    <div class="mb-2 flex flex-wrap items-center gap-4">
 		<?php
 		BackWPupHelpers::component(
 			'icon',
@@ -85,6 +95,7 @@ backwpup-job-<?php echo esc_attr( $data_type ); ?> h-[200px]" id="<?php echo esc
 			);
 			?>
         </div>
+        <div class="flex gap-4">
 		<?php
 		BackWPupHelpers::component(
 			'tooltip',
@@ -120,11 +131,12 @@ backwpup-job-<?php echo esc_attr( $data_type ); ?> h-[200px]" id="<?php echo esc
 			]
 		);
 		?>
+        </div>
     </div>
 
     <div class="mt-2 mb-4 flex flex-row items-center gap-2">
 		<span class="text-base label-scheduled">
-			<?php echo $next_backup_label; ?>
+			<?php echo esc_html( $next_backup_label ); ?>
 		</span>
 		<?php
 		BackWPupHelpers::component(
@@ -144,13 +156,13 @@ backwpup-job-<?php echo esc_attr( $data_type ); ?> h-[200px]" id="<?php echo esc
 				'tooltip'          => __( 'Backup now', 'backwpup' ),
 				'tooltip_position' => 'top',
 				'tooltip_size'     => 'medium',
-				'tooltip_icon'     => 'download',
+				'tooltip_icon'     => 'backup',
 			]
 		);
 		?>
     </div>
 
-    <p class="flex items-center gap-4">
+    <p class="flex flex-wrap items-center gap-3 sm:gap-4">
 		<?php
 		BackWPupHelpers::component(
 			'form/button',

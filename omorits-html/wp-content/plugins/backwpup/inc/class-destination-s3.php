@@ -10,11 +10,21 @@ use Aws\S3\Exception\S3Exception;
 use Inpsyde\BackWPupShared\File\MimeTypeExtractor;
 use BackWPup\Utils\BackWPupHelpers;
 
+if ( ! defined( 'ABSPATH' ) ) {
+    exit;
+}
+
 /**
  * Documentation: http://docs.amazonwebservices.com/aws-sdk-php-2/latest/class-Aws.S3.S3Client.html.
  */
 class BackWPup_Destination_S3 extends BackWPup_Destinations
 {
+	/**
+	 * Service name
+	 * @var string
+	 */
+	private const SERVICE_NAME = 'S3';
+
     public function option_defaults(): array
     {
         return [
@@ -70,7 +80,7 @@ class BackWPup_Destination_S3 extends BackWPup_Destinations
 
         if (!empty($args['s3accesskey']) && !empty($args['s3secretkey'])) {
             if (empty($args['s3base_url'])) {
-                $aws_destination = BackWPup_S3_Destination::fromOption($args['s3region']);
+                $aws_destination = BackWPup_S3_Destination::from_option($args['s3region']);
             } else {
                 $options = [
                     'label' => __('Custom S3 destination', 'backwpup'),
@@ -81,7 +91,7 @@ class BackWPup_Destination_S3 extends BackWPup_Destinations
                     'version' => $args['s3base_version'],
                     'signature' => $args['s3base_signature'],
                 ];
-                $aws_destination = BackWPup_S3_Destination::fromOptionArray($options);
+                $aws_destination = BackWPup_S3_Destination::from_option_array($options);
             }
 
             try {
@@ -228,7 +238,7 @@ class BackWPup_Destination_S3 extends BackWPup_Destinations
 						BackWPup_Option::update(
 							$jobid,
 							's3maxbackups',
-							!empty($_POST['s3maxbackups']) ? absint($_POST['s3maxbackups']) : 0
+							isset($_POST['s3maxbackups']) && is_numeric($_POST['s3maxbackups']) ? absint($_POST['s3maxbackups']) : $this->option_defaults()['s3maxbackups']
 						);
 						BackWPup_Option::update($jobid, 's3syncnodelete', !empty($_POST['s3syncnodelete']));
 				}
@@ -238,9 +248,9 @@ class BackWPup_Destination_S3 extends BackWPup_Destinations
 				$region = BackWPup_Option::get($jobid, 's3base_url');
 				if (empty($region)) {
 					$region = BackWPup_Option::get($jobid, 's3region');
-					$aws_destination = BackWPup_S3_Destination::fromOption($region);
+					$aws_destination = BackWPup_S3_Destination::from_option($region);
 				} else {
-					$aws_destination = BackWPup_S3_Destination::fromJobId($jobid);
+					$aws_destination = BackWPup_S3_Destination::from_job_id($jobid);
 				}
 
 				$s3 = $aws_destination->client(
@@ -250,7 +260,7 @@ class BackWPup_Destination_S3 extends BackWPup_Destinations
 				$s3->createBucket(
 					[
 						'Bucket' => sanitize_text_field($_POST['s3newbucket']),
-						'PathStyle' => $aws_destination->onlyPathStyleBucket(),
+						'PathStyle' => $aws_destination->only_path_style_bucket(),
 						'LocationConstraint' => $aws_destination->region(),
 					]
 				);
@@ -283,9 +293,9 @@ class BackWPup_Destination_S3 extends BackWPup_Destinations
                 $region = BackWPup_Option::get($jobid, 's3base_url');
                 if (empty($region)) {
                     $region = BackWPup_Option::get($jobid, 's3region');
-                    $aws_destination = BackWPup_S3_Destination::fromOption($region);
+                    $aws_destination = BackWPup_S3_Destination::from_option($region);
                 } else {
-                    $aws_destination = BackWPup_S3_Destination::fromJobId($jobid);
+                    $aws_destination = BackWPup_S3_Destination::from_job_id($jobid);
                 }
 
                 $s3 = $aws_destination->client(
@@ -317,16 +327,6 @@ class BackWPup_Destination_S3 extends BackWPup_Destinations
     }
 
     /**
-     * {@inheritdoc}
-     */
-    public function file_get_list(string $jobdest): array
-    {
-        $list = (array) get_site_transient('backwpup_' . strtolower($jobdest));
-
-        return array_filter($list);
-    }
-
-    /**
      * File Update List.
      *
      * Update the list of files in the transient.
@@ -345,9 +345,9 @@ class BackWPup_Destination_S3 extends BackWPup_Destinations
         }
 
         if (empty($job_object->job['s3base_url'])) {
-            $aws_destination = BackWPup_S3_Destination::fromOption($job_object->job['s3region']);
+            $aws_destination = BackWPup_S3_Destination::from_option($job_object->job['s3region']);
         } else {
-            $aws_destination = BackWPup_S3_Destination::fromJobId($job_object->job['jobid']);
+            $aws_destination = BackWPup_S3_Destination::from_job_id($job_object->job['jobid']);
         }
         $s3 = $aws_destination->client(
             BackWPup_Option::get($jobid, 's3accesskey'),
@@ -459,9 +459,9 @@ class BackWPup_Destination_S3 extends BackWPup_Destinations
 
         try {
             if (empty($job_object->job['s3base_url'])) {
-                $aws_destination = BackWPup_S3_Destination::fromOption($job_object->job['s3region']);
+                $aws_destination = BackWPup_S3_Destination::from_option($job_object->job['s3region']);
             } else {
-                $aws_destination = BackWPup_S3_Destination::fromJobId($job_object->job['jobid']);
+                $aws_destination = BackWPup_S3_Destination::from_job_id($job_object->job['jobid']);
             }
 
             $s3 = $aws_destination->client(
@@ -488,7 +488,7 @@ class BackWPup_Destination_S3 extends BackWPup_Destinations
                     return true;
                 }
 
-                if ($aws_destination->supportsMultipart() && empty($job_object->steps_data[$job_object->step_working]['UploadId'])) {
+                if ($aws_destination->supports_multipart() && empty($job_object->steps_data[$job_object->step_working]['UploadId'])) {
                     //Check for aborted Multipart Uploads
                     $job_object->log(__('Checking for not aborted multipart Uploads&#160;&hellip;', 'backwpup'));
                     $multipart_uploads = $s3->listMultipartUploads([
@@ -521,7 +521,7 @@ class BackWPup_Destination_S3 extends BackWPup_Destinations
                 $chunk_size = (int) ceil($job_object->backup_filesize / 10000);
             }
 
-            if (!$aws_destination->supportsMultipart() || $job_object->backup_filesize <= $chunk_size) {
+            if (!$aws_destination->supports_multipart() || $job_object->backup_filesize <= $chunk_size) {
                 // Prepare Upload
                 if (!$up_file_handle = fopen($job_object->backup_folder . $job_object->backup_file, 'rb')) {
                     $job_object->log(__('Can not open source file for transfer.', 'backwpup'), E_USER_ERROR);
@@ -539,7 +539,8 @@ class BackWPup_Destination_S3 extends BackWPup_Destinations
                 if (!empty($job_object->job['s3storageclass'])) {
                     $create_args['StorageClass'] = $job_object->job['s3storageclass'];
                 }
-                $create_args['Metadata'] = ['BackupTime' => date('Y-m-d H:i:s', $job_object->start_time)];
+                $start_time_gmt = $job_object->start_time - (int) ((float) get_option('gmt_offset') * HOUR_IN_SECONDS);
+                $create_args['Metadata'] = ['BackupTime' => wp_date('Y-m-d H:i:s', $start_time_gmt)];
 
                 $create_args['Body'] = $up_file_handle;
                 $create_args['Key'] = $job_object->job['s3dir'] . $job_object->backup_file;
@@ -553,11 +554,13 @@ class BackWPup_Destination_S3 extends BackWPup_Destinations
                     if ($e instanceof AwsException) {
                         $errorMessage = $e->getAwsErrorMessage();
                     }
+                    $context = $this->error_context( $e );
                     $job_object->log(
                         E_USER_ERROR,
                         sprintf(__('S3 Service API: %s', 'backwpup'), $errorMessage),
                         $e->getFile(),
-                        $e->getLine()
+                        $e->getLine(),
+                        $context
                     );
 
                     return false;
@@ -645,11 +648,13 @@ class BackWPup_Destination_S3 extends BackWPup_Destinations
                     if ($e instanceof AwsException) {
                         $errorMessage = $e->getAwsErrorMessage();
                     }
+                    $context = $this->error_context( $e );
                     $job_object->log(
                         E_USER_ERROR,
                         sprintf(__('S3 Service API: %s', 'backwpup'), $errorMessage),
                         $e->getFile(),
-                        $e->getLine()
+                        $e->getLine(),
+                        $context
                     );
                     if (!empty($job_object->steps_data[$job_object->step_working]['uploadId'])) {
                         $s3->abortMultipartUpload([
@@ -706,11 +711,13 @@ class BackWPup_Destination_S3 extends BackWPup_Destinations
             if ($e instanceof AwsException) {
                 $errorMessage = $e->getAwsErrorMessage();
             }
+            $context = $this->error_context( $e );
             $job_object->log(
                 E_USER_ERROR,
                 sprintf(__('S3 Service API: %s', 'backwpup'), $errorMessage),
                 $e->getFile(),
-                $e->getLine()
+                $e->getLine(),
+                $context
             );
 
             return false;
@@ -723,11 +730,13 @@ class BackWPup_Destination_S3 extends BackWPup_Destinations
             if ($e instanceof AwsException) {
                 $errorMessage = $e->getAwsErrorMessage();
             }
+            $context = $this->error_context( $e );
             $job_object->log(
                 E_USER_ERROR,
                 sprintf(__('S3 Service API: %s', 'backwpup'), $errorMessage),
                 $e->getFile(),
-                $e->getLine()
+                $e->getLine(),
+                $context
             );
 
             return false;
@@ -737,7 +746,7 @@ class BackWPup_Destination_S3 extends BackWPup_Destinations
         return true;
     }
 
-    public function can_run(array $job_settings): bool
+    public function can_run(array $job_settings, bool $test_connection = true): bool
     {
         if (empty($job_settings['s3accesskey'])) {
             return false;
@@ -764,7 +773,7 @@ class BackWPup_Destination_S3 extends BackWPup_Destinations
 						s3base_signature      : $( 'input[name="s3base_signature"]' ).val(),
 						s3base_multipart      : $( 'input[name="s3base_multipart"]' ).is(':checked'),
 						s3base_pathstylebucket      : $( 'input[name="s3base_pathstylebucket"]' ).is(':checked'),
-						_ajax_nonce     : $( '#backwpupajaxnonce' ).val()
+						_ajax_nonce     : $( 'input[name="backwpupajaxnonce"]' ).val()
 					};
 					$.post( ajaxurl, data, function ( response ) {
 						$( '#s3bucketContainer').html(response);
@@ -782,4 +791,53 @@ class BackWPup_Destination_S3 extends BackWPup_Destinations
 		</script>
 		<?php
     }
+
+	/**
+	 * Get service name
+	 */
+	public function get_service_name(): string {
+		return self::SERVICE_NAME;
+	}
+
+	/**
+	 * Build error context for AWS errors.
+	 *
+	 * @param Exception $exception Exception instance.
+	 * @return array
+	 */
+	private function error_context( Exception $exception ): array {
+		if ( ! $exception instanceof AwsException ) {
+			return [];
+		}
+
+		$error_code = (string) $exception->getAwsErrorCode();
+		$status     = (int) $exception->getStatusCode();
+
+		$auth_codes = [
+			'InvalidAccessKeyId',
+			'SignatureDoesNotMatch',
+			'AccessDenied',
+			'InvalidToken',
+			'ExpiredToken',
+			'AuthFailure',
+			'InvalidClientTokenId',
+			'RequestExpired',
+			'InvalidSignatureException',
+			'UnrecognizedClientException',
+		];
+
+		if ( in_array( $error_code, $auth_codes, true ) || in_array( $status, [ 401, 403 ], true ) ) {
+			$context = [
+				'reason_code'   => \WPMedia\BackWPup\Backup\ReasonCode::REASON_INCORRECT_LOGIN,
+				'destination'   => 'S3',
+				'provider_code' => $error_code ?: 'auth_failed',
+			];
+			if ( $status > 0 ) {
+				$context['http_status'] = $status;
+			}
+			return $context;
+		}
+
+		return [];
+	}
 }

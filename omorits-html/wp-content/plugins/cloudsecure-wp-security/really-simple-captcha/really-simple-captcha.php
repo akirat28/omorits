@@ -45,7 +45,7 @@ class CloudSecureWP_ReallySimpleCaptcha {
 		$this->chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
 		/* Length of a word in an image */
-		$this->char_length = 4;
+		$this->char_length = 6;
 
 		/* Array of fonts. Randomly picked up per character */
 		$this->fonts = array(
@@ -59,7 +59,7 @@ class CloudSecureWP_ReallySimpleCaptcha {
 		$this->tmp_dir = path_join( __DIR__, 'tmp' );
 
 		/* Array of CAPTCHA image size. Width and height */
-		$this->img_size = array( 72, 24 );
+		$this->img_size = array( 145, 36 );
 
 		/* Background color of CAPTCHA image. RGB color 0-255 */
 		$this->bg = array( 255, 255, 255 );
@@ -68,13 +68,13 @@ class CloudSecureWP_ReallySimpleCaptcha {
 		$this->fg = array( 0, 0, 0 );
 
 		/* Coordinates for a text in an image. I don't know the meaning. Just adjust. */
-		$this->base = array( 6, 18 );
+		$this->base = array( 6, 28 );
 
 		/* Font size */
-		$this->font_size = 14;
+		$this->font_size = 20;
 
 		/* Width of a character */
-		$this->font_char_width = 15;
+		$this->font_char_width = 22;
 
 		/* Image type. 'png', 'gif' or 'jpeg' */
 		$this->img_type = 'png';
@@ -95,7 +95,7 @@ class CloudSecureWP_ReallySimpleCaptcha {
 		$word = '';
 
 		for ( $i = 0; $i < $this->char_length; $i++ ) {
-			$pos   = mt_rand( 0, strlen( $this->chars ) - 1 );
+			$pos   = random_int( 0, strlen( $this->chars ) - 1 );
 			$char  = $this->chars[ $pos ];
 			$word .= $char;
 		}
@@ -131,24 +131,34 @@ class CloudSecureWP_ReallySimpleCaptcha {
 
 			imagefill( $im, 0, 0, $bg );
 
-			$x = $this->base[0] + mt_rand( -2, 2 );
+			$x = $this->base[0] + random_int( -2, 2 );
 
 			for ( $i = 0; $i < strlen( $word ); $i++ ) {
-				$font = $this->fonts[ array_rand( $this->fonts ) ];
+				$font = $this->fonts[ random_int( 0, count( $this->fonts ) - 1 ) ];
 				$font = wp_normalize_path( $font );
 
 				imagettftext(
 					$im,
 					$this->font_size,
-					mt_rand( -12, 12 ),
+					random_int( -25, 25 ),
 					$x,
-					$this->base[1] + mt_rand( -2, 2 ),
+					$this->base[1] + random_int( -2, 2 ),
 					$fg,
 					$font,
 					$word[ $i ]
 				);
 
 				$x += $this->font_char_width;
+			}
+
+			/* ドットノイズの追加 */
+			for ( $i = 0; $i < 100; $i++ ) {
+				imagesetpixel( $im, random_int( 0, $this->img_size[0] - 1 ), random_int( 0, $this->img_size[1] - 1 ), $fg );
+			}
+
+			/* ラインノイズの追加 */
+			for ( $i = 0; $i < 2; $i++ ) {
+				imageline( $im, 0, random_int( 0, $this->img_size[1] - 1 ), $this->img_size[0] - 1, random_int( 0, $this->img_size[1] - 1 ), $fg );
 			}
 
 			switch ( $this->img_type ) {
@@ -169,7 +179,11 @@ class CloudSecureWP_ReallySimpleCaptcha {
 					imagepng( $im, $file );
 			}
 
-			imagedestroy( $im );
+			// imagedestroy() は PHP 8.0 以降は何も行わず 8.5 で非推奨
+			// PHP 7.x では従来どおりの解放を維持するため、no-op となる 8.0 を境に分岐する
+			if ( PHP_VERSION_ID < 80000 ) {
+				imagedestroy( $im );
+			}
 			@chmod( $file, $this->file_mode );
 		}
 
@@ -192,7 +206,7 @@ class CloudSecureWP_ReallySimpleCaptcha {
 		if ( $fh = @fopen( $answer_file, 'w' ) ) {
 			$word = strtoupper( $word );
 			$salt = wp_generate_password( 64 );
-			$hash = hash_hmac( 'md5', $word, $salt );
+			$hash = hash_hmac( 'sha256', $word, $salt );
 			$code = $salt . '|' . $hash;
 			fwrite( $fh, $code );
 			fclose( $fh );
@@ -206,10 +220,11 @@ class CloudSecureWP_ReallySimpleCaptcha {
 	 *
 	 * @param string $prefix File prefix used for both files
 	 * @param string $response CAPTCHA response
+	 * @param bool   $remove_on_failure Whether to remove temporary files on failure. Default true.
 	 *
 	 * @return bool Return true if the two match, otherwise return false.
 	 */
-	public function check( string $prefix, string $response ): bool {
+	public function check( string $prefix, string $response, bool $remove_on_failure = true ): bool {
 		if ( 0 === strlen( $prefix ) ) {
 			return false;
 		}
@@ -227,11 +242,15 @@ class CloudSecureWP_ReallySimpleCaptcha {
 			$salt = $code[0];
 			$hash = $code[1];
 
-			if ( hash_equals( $hash, hash_hmac( 'md5', $response, $salt ) ) ) {
+			if ( hash_equals( $hash, hash_hmac( 'sha256', $response, $salt ) ) ) {
+				$this->remove( $prefix );
 				return true;
 			}
 		}
 
+		if ( $remove_on_failure ) {
+			$this->remove( $prefix );
+		}
 		return false;
 	}
 
